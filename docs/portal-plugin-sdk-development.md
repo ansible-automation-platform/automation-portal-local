@@ -411,22 +411,22 @@ app:
     - nav-content:app/portal: true
 portal:
   navigation:
-    topOffset: 64
+    topOffset: 0
     items:
+      - id: ansible
+        page: page:ansible
+        title: Ansible
       - id: templates
-        path: /self-service
-        title: Templates
-      - id: history
-        path: /self-service/create/tasks
-        title: History
+        path: /create
+        title: Self-service
       - id: execution-environments
-        path: /self-service/ee
+        page: page:automation-content/ee
         title: Execution Environments
       - id: collections
-        path: /self-service/collections
+        page: page:automation-content/collections
         title: Collections
       - id: repositories
-        path: /self-service/repositories
+        page: page:automation-content/repositories
         title: Git repositories
       - id: administration
         title: Administration
@@ -441,7 +441,7 @@ portal:
         placement: bottom
 ```
 
-Disabling the stock attachment is necessary because the native navigation content input accepts one component. The top offset reserves space for RHDH's fixed header. Without a landing override, the app root redirects to Templates only when installed; otherwise it shows the neutral host fallback. The host selects discovered navigation items by exact route or page extension ID in configured order; it does not invent missing entries or grant permissions. Unlisted routes and their APIs remain installed. The duplicate `/portal/catalog`, `/portal/entity/...`, and `/portal/start` routes are removed, not merely hidden.
+Disabling the stock attachment is necessary because the native navigation content input accepts one component. The generated top offset is zero for this RHDH layout. Without a landing override, the app root redirects to Self-service only when installed; otherwise it shows the neutral host fallback. The host selects discovered navigation items by exact route or page extension ID in configured order; it does not invent missing entries or grant permissions. Unlisted routes and their APIs remain installed. The duplicate `/portal/catalog`, `/portal/entity/...`, and `/portal/start` routes are removed, not merely hidden.
 
 For a minimal direct Administration link, use:
 
@@ -473,11 +473,11 @@ To switch a group to a direct link, remove `children` and supply exactly one `pa
    PLUGIN_REPO=/path/to/plugin-repository node scripts/check-nfs-parity.mjs
    ```
 
-   Expected: the selected profile's dev/tarball contracts match (19 Portal packages plus stock RBAC for the default full selection).
+   Expected: the selected profile's dev/tarball contracts match (21 Portal packages plus stock RBAC for the default full selection).
 
-3. After sign-in, verify the full-profile sidebar order is Ansible, Templates, History, Execution Environments, Collections, Git repositories, then Administration and Settings at the bottom. Administration expands to show RBAC; Settings remains separate. Verify the old `/portal` routes show the standard not-found page and the header logo leads to Templates.
+3. After sign-in, verify the full-profile sidebar order is Ansible, Self-service, Execution Environments, Collections, Git repositories, then Administration and Settings at the bottom. Administration expands to show RBAC; Settings remains separate. Verify the old `/portal` routes show the standard not-found page and the header logo leads to Self-service.
 4. Open the repository catalog and verify Add repository, Quality, Quality settings, and Violations. Open a supported repository to verify Quality, Quality activity, Dependencies, and the overview card.
-5. Inspect a registration workflow without submitting it unless you intend to create Catalog data. Verify both `/self-service/create/tasks` and task-detail routes.
+5. Inspect a registration workflow without submitting it unless you intend to create Catalog data. Open task history through the native Self-service Tasks tab and verify task details at `/create/tasks/:taskId`. The legacy History route and its compatibility exports are not installed.
 
 ## Removal behavior
 
