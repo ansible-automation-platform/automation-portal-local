@@ -53,13 +53,21 @@ test("profile selection preserves default and PORTAL_ONLY compatibility", () => 
 });
 
 test("selection excludes artifacts, not merely sidebar links", () => {
-  assert.equal(selectPlugins("full").length, 20);
-  assert.equal(selectPlugins("scaffolder").length, 13);
-  assert.equal(selectPlugins("core").length, 9);
+  assert.equal(selectPlugins("full").length, 21);
+  assert.equal(selectPlugins("scaffolder").length, 14);
+  assert.equal(selectPlugins("core").length, 10);
   for (const profile of ["full", "scaffolder", "core"]) {
     const names = selectPlugins(profile).map(([, name]) => name);
     assert.ok(names.includes("aap-app-auth"));
     assert.ok(names.includes("aap-backend"));
+    assert.ok(names.includes("catalog-backend-module-aap"));
+    assert.ok(names.includes("catalog-backend-module-content"));
+    assert.ok(!names.includes("catalog-backend-module-rhaap"));
+    assert.ok(!names.includes("catalog-backend-module-content-development"));
+    assert.equal(
+      names.includes("portal-scaffolder-module"),
+      profile !== "core"
+    );
     assert.ok(names.includes("portal-rhdh"));
     assert.ok(names.includes("portal-operations-backend"));
     assert.equal(names.includes("portal-scaffolder"), profile !== "core");
@@ -257,6 +265,12 @@ for (const { profile, mockAap } of scenarios) {
       path.join(temporary, "overlay/app-config.portal.yaml"),
       yaml.dump({
         app: {},
+        portal: {
+          navigation: {
+            topOffset: 64,
+            items: [{ id: "history", path: "/self-service/history" }],
+          },
+        },
         ansible: {
           rhaap: { baseUrl: "${AAP_HOST_URL}", token: "${AAP_TOKEN}" },
           apme: {},
@@ -333,16 +347,31 @@ for (const { profile, mockAap } of scenarios) {
         )
       );
     assert.equal(config.portal.development, undefined);
+    for (const id of ["collections", "repositories"]) {
+      const item = config.portal.navigation.items.find(
+        (entry) => entry.id === id
+      );
+      assert.equal(item.page, `page:automation-content/${id}`);
+      assert.equal(item.path, undefined);
+    }
+    assert.equal(
+      config.ansible.ee.catalogProviderId,
+      "content-management.execution-environments"
+    );
     assert.equal(config.portal.navigation.topOffset, 0);
     assert.equal(
-      config.portal.navigation.items.find((item) => item.id === "templates").path,
+      config.portal.navigation.items.find((item) => item.id === "templates")
+        .path,
       "/create"
     );
     assert.equal(
-      config.portal.navigation.items.find((item) => item.id === "templates").title,
+      config.portal.navigation.items.find((item) => item.id === "templates")
+        .title,
       "Self-service"
     );
-    assert.ok(!config.portal.navigation.items.some((item) => item.id === "history"));
+    assert.ok(
+      !config.portal.navigation.items.some((item) => item.id === "history")
+    );
     assert.equal(config.auth.environment, "production");
     const providers = config.auth.providers.rhaap;
     if (mockAap) {
@@ -448,6 +477,7 @@ for (const { profile, mockAap } of scenarios) {
     );
     for (const [name, role] of [
       ["team-scanner", "frontend-plugin"],
+      ["team-fields", "frontend-plugin-module"],
       ["team-backend", "backend-plugin"],
     ]) {
       const directory = path.join(installed, name);
@@ -463,6 +493,10 @@ for (const { profile, mockAap } of scenarios) {
     run("refresh-nfs-cache.mjs");
     assert.ok(
       fs.statSync(path.join(installed, "team-scanner/dist/remoteEntry.js"))
+        .mtimeMs > 0
+    );
+    assert.ok(
+      fs.statSync(path.join(installed, "team-fields/dist/remoteEntry.js"))
         .mtimeMs > 0
     );
     assert.equal(
@@ -522,13 +556,21 @@ if (args[0] === 'wait') console.log(process.env.TEST_INSTALLER_EXIT || '0');
       .split("\n")
       .map((line) => JSON.parse(line));
     assert.equal(exportCalls.length, selectPlugins(profile).length);
-    assert.ok(
-      exportCalls.every(
-        (args) =>
-          JSON.stringify(args) ===
-          JSON.stringify(["run", "export-dynamic", "--clean"])
-      )
-    );
+    for (const [index, [, name]] of selectPlugins(profile).entries()) {
+      const needsContracts = [
+        "automation-content-backend",
+        "catalog-backend-module-automation-content",
+        "scaffolder-backend-module-content-development",
+      ].includes(name);
+      assert.deepEqual(exportCalls[index], [
+        "run",
+        "export-dynamic",
+        "--clean",
+        ...(needsContracts
+          ? ["--embed-package", "@ansible/portal-extension-common"]
+          : []),
+      ]);
+    }
     const readCalls = () =>
       fs
         .readFileSync(calls, "utf8")

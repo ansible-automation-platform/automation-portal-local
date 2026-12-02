@@ -12,7 +12,7 @@ SDK libraries are not separate dynamic page plugins. Their changes are consumed 
 
 ## Prerequisites
 
-- Your plugin repository checkout contains the Portal SDK, the `portal-rhdh` profile adapter, AAP OIDC logout, and the current `content-development` and `content-management` workspaces. It must include the split AAP/content-development scaffolder modules and complete backend dynamic-export dependency lists. An upstream checkout or fork can be used. Re-export host and contributors from the same compatible revision.
+- Your plugin repository checkout contains the Portal SDK, the `portal-rhdh` profile adapter, AAP OIDC logout, and the current `content-development` and `content-management` workspaces. It must include the split AAP/Content catalog modules, the AAP/content-development Scaffolder modules, the AAP-owned organization resolver, and `portal-scaffolder-module` for native field validation. An upstream checkout or fork can be used. Re-export host and contributors from the same compatible revision.
 - The automation-portal-local checkout includes `scripts/start-nfs.sh`, `scripts/prepare-nfs.mjs`, and `scripts/refresh-nfs-cache.mjs`, plus initialized `rhdh-local` submodules.
 - Node.js 22 and Corepack/Yarn 4 are available in the plugin checkout, and plugin dependencies are installed.
 - Podman Compose is available. Your APME checkout has its documented `tox -e up` prerequisites and enough resources for the full stack.
@@ -162,9 +162,31 @@ that its redirect registrations or token revocation work.
    make nfs-dev
    ```
 
-   By default, the script exports 19 Portal frontend/backend packages from the workspace checkout, generates native deployment overlays, installs them alongside stock RBAC, and refreshes mutable Module Federation metadata timestamps. This includes the optional `portal-rhdh` native header adapter. It recreates only this checkout's RHDH and one-shot installer containers. In mock mode, the stateless AAP mock can be recreated to pick up OAuth configuration. PostgreSQL, database volumes, and the separate APME pod are preserved. Stock OCI resolution can take several minutes.
+   By default, the script exports 21 Portal frontend/backend packages from the workspace checkout, generates native deployment overlays, installs them alongside stock RBAC, and refreshes mutable Module Federation metadata timestamps. This includes the optional `portal-rhdh` native header adapter. It recreates only this checkout's RHDH and one-shot installer containers. In mock mode, the stateless AAP mock can be recreated to pick up OAuth configuration. PostgreSQL, database volumes, and the separate APME pod are preserved. Stock OCI resolution can take several minutes.
 
 3. Open `http://localhost:7007` and select AAP sign-in. The generated NFS overlay uses your selected mock or real AAP provider. No `portalFrontend=nfs` query parameter is required in RHDH.
+
+## Current native host composition
+
+The harness selects `catalog-backend-module-aap` and
+`catalog-backend-module-content` instead of the retired combined catalog facade
+and Content Development catalog module. The default `aap-backend` export owns
+the AAP client and trusted organization resolver. Do not also install the legacy
+resolver or enable host-supplied resolver mode without supplying that service.
+
+The full and scaffolder presets include the optional `portal-scaffolder-module`
+frontend module alongside stock Scaffolder. It validates contributed custom
+fields, including duplicate/reserved names. Self-service opens `/create`, with
+task history available from the native page. Collections and Git repositories
+use the Content Management page contributions. EE lifecycle operations target
+`content-management.execution-environments`.
+
+Exports start clean to avoid stale generated lockfiles. Three backend exports
+also explicitly embed the checkout's `portal-extension-common` contract library
+through their embedded dependency closures. This keeps those exports aligned
+with the selected source revision. Both workspace and packed modes use the same
+selected artifacts and configuration. Generated native overlays are ignored by
+Git and regenerated for the selected profile.
 
 ## Selecting development plugins
 
@@ -173,13 +195,12 @@ permissions, or SDK restrictions. Production installations select dynamic
 artifacts normally. For source-app presets and `app.packages.include`, use the
 plugin repository's root README, not a production configuration guide.
 
-- `PORTAL_PROFILE=full` is the default: 19 Portal packages, including
+- `PORTAL_PROFILE=full` is the default: 21 Portal packages, including
   AAP integration, portal-scaffolder, content management and APME.
-- `PORTAL_PROFILE=scaffolder` selects twelve packages and omits APME and
+- `PORTAL_PROFILE=scaffolder` selects fourteen packages and omits APME and
   the optional Ansible overview/content-management plugins.
-- `PORTAL_PROFILE=core` selects eight packages and omits both contributors.
-  Authentication and core services remain. Content pages still live in
-  portal-scaffolder, so they are absent in this selection.
+- `PORTAL_PROFILE=core` selects ten packages and omits both contributors.
+  Authentication and core services remain. Content Management pages are absent in this selection.
 - `PORTAL_ONLY=1` remains shorthand for the scaffolder preset when no profile
   is supplied. An explicit `full` conflicts with that flag; use `PORTAL_ONLY=0`
   when selecting full explicitly.
@@ -210,8 +231,8 @@ checkout containing the workspace-selection helper and native export scripts.
 Each preset has a separate installation root; workspace and packed modes are
 also isolated. Additional package selections add a stable selection fingerprint
 to those paths. Switching selections does not delete previous roots or volumes.
-Configured navigation and entitlement policy are preserved; presets do not
-grant access. Backend health alone does not prove page permissions or logout.
+The generator supplies the current native navigation and preserves entitlement
+policy. Presets do not grant access. Backend health alone does not prove page permissions or logout.
 
 ### Adding other workspace plugins
 

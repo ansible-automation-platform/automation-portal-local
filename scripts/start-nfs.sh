@@ -25,7 +25,14 @@ for item in $selected_plugins; do
   echo "Exporting $name (log: /tmp/anstrat-rhdh-export-$name.log)"
   (
     cd "$source_dir"
-    NODE_TLS_REJECT_UNAUTHORIZED=1 yarn run export-dynamic --clean
+    # These backend closures consume SDK contracts through embedded libraries.
+    # Embed the checkout's contracts explicitly instead of resolving an npm copy.
+    set -- --clean
+    case "$name" in
+      automation-content-backend|catalog-backend-module-automation-content|scaffolder-backend-module-content-development)
+        set -- "$@" --embed-package @ansible/portal-extension-common ;;
+    esac
+    NODE_TLS_REJECT_UNAUTHORIZED=1 yarn run export-dynamic "$@"
   ) > "/tmp/anstrat-rhdh-export-$name.log" 2>&1 || { tail -40 "/tmp/anstrat-rhdh-export-$name.log"; exit 1; }
 done
 fi

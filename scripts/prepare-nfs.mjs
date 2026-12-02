@@ -88,6 +88,7 @@ config.portal = {
 };
 // Filter navigation only: preserve platform APIs and direct compatibility routes.
 config.portal.navigation = {
+  ...config.portal.navigation,
   topOffset: 0,
   items: [
     { id: "ansible", page: "page:ansible", title: "Ansible" },
@@ -99,12 +100,12 @@ config.portal.navigation = {
     },
     {
       id: "collections",
-      path: "/self-service/collections",
+      page: "page:automation-content/collections",
       title: "Collections",
     },
     {
       id: "repositories",
-      path: "/self-service/repositories",
+      page: "page:automation-content/repositories",
       title: "Git repositories",
     },
     {
@@ -120,7 +121,11 @@ config.portal.navigation = {
       placement: "bottom",
     },
   ],
-  ...config.portal.navigation,
+};
+// EE lifecycle operations must use the owner of the split catalog provider.
+config.ansible.ee = {
+  ...config.ansible.ee,
+  catalogProviderId: "content-management.execution-environments",
 };
 config.permission.rbac.pluginsWithPermission = [
   "catalog",

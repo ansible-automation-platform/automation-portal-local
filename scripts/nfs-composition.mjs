@@ -10,7 +10,8 @@ export const basePlugins = [
   ["aap", "aap-app-auth"],
   ["aap", "aap-backend"],
   ["aap", "auth-backend-module-rhaap-provider"],
-  ["aap", "catalog-backend-module-rhaap"],
+  ["aap", "catalog-backend-module-aap"],
+  ["content-management", "catalog-backend-module-content"],
   ["aap", "catalog-backend-module-rhaap-user-provisioner"],
   ["portal-core", "portal-operations-backend"],
   ["portal-core", "portal-health-backend"],
@@ -58,7 +59,7 @@ export function selectPlugins(
       ? [
           ["content-development", "portal-scaffolder"],
           ["aap", "scaffolder-backend-module-aap"],
-          ["content-development", "catalog-backend-module-content-development"],
+          ["portal-core", "portal-scaffolder-module"],
           [
             "content-development",
             "scaffolder-backend-module-content-development",
