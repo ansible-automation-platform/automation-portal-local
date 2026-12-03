@@ -8,6 +8,7 @@ import {
   profilePaths,
   platformEntries,
   usesAapMock,
+  verifyPluginRef,
 } from "./nfs-composition.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -22,6 +23,7 @@ const require = createRequire(path.join(repo, "package.json"));
 const yaml = require("js-yaml");
 export const profile = resolveProfile();
 export const plugins = deploymentPlugins();
+const source = verifyPluginRef();
 const paths = profilePaths(profile, packedMode);
 const withApme = plugins.some(
   ([workspace, name]) => workspace === "apme" && name === "backstage-apme"
@@ -69,7 +71,7 @@ config.app.extensions = [
   { "nav-content:app/sidebar": false },
   { "nav-content:app/portal": true },
   { "sub-page:automation-content/images": true },
-  { "sub-page:portal-scaffolder/ee-definitions": true },
+  { "sub-page:automation-content/ee-definitions": true },
   { "sub-page:scaffolder/actions": false },
   { "sub-page:scaffolder/editor": false },
   { "sub-page:scaffolder/templating-extensions": false },
@@ -138,6 +140,19 @@ if (!withApme) {
     (location) => !location.target?.includes("apme-register-git-repository")
   );
 }
+fs.mkdirSync(path.dirname(path.join(root, paths.source)), { recursive: true });
+fs.writeFileSync(
+  path.join(root, paths.source),
+  `${JSON.stringify(
+    {
+      profile,
+      expectedRef: source?.ref ?? null,
+      commit: source?.commit ?? null,
+    },
+    null,
+    2
+  )}\n`
+);
 save(paths.config, config);
 const mounts = plugins.map(
   ([workspace, name]) =>

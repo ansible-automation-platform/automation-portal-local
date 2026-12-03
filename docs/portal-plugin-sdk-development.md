@@ -1,6 +1,6 @@
 # Developing Portal plugins and SDK with NFS
 
-This developer procedure runs the Portal plugins and SDK from your active development checkout on `quay.io/rhdh-community/rhdh:next-2.1`. RHDH discovers the Portal host, portal-scaffolder pages, and APME declarations through native frontend features. APME runs in its own Podman pod. The `nfs-dev` workflow defaults to mock AAP authentication and supports an existing real AAP deployment with `AAP_MOCK=0`.
+This developer procedure runs the Portal plugins and SDK from your selected development checkout on RHDH 2.1. RHDH discovers the Portal host, portal-scaffolder pages, and APME declarations through native frontend features. APME runs in its own Podman pod. The `nfs-dev` workflow defaults to mock AAP authentication and supports an existing real AAP deployment with `AAP_MOCK=0`.
 
 ## SDK development scope
 
@@ -52,10 +52,32 @@ SDK libraries are not separate dynamic page plugins. Their changes are consumed 
    APME_REPO=/path/to/apme
    PORTAL_ONLY=0
    AAP_MOCK=1
-   RHDH_IMAGE=quay.io/rhdh-community/rhdh:next-2.1
+   RHDH_IMAGE=registry.redhat.io/rhdh/rhdh-hub-rhel10:2.1
    ```
 
    These are the minimal checkout/image settings for the full-stack mock development path. Retain the remaining required values from `.env.example`. To use your existing AAP deployment, follow the real-AAP procedure below.
+
+### Verifying a selected source revision
+
+`PLUGIN_REPO` chooses an existing checkout. For a coordinated verification run,
+optionally set `PLUGIN_REF` to a full 40-character commit SHA or a fully qualified
+local branch such as `refs/heads/main`. The guard requires that reference to
+resolve to the checkout's current HEAD and rejects tracked modifications. It
+never fetches, creates a branch, switches a checkout or discards local changes.
+A release branch can be selected after it has been created and checked out.
+
+The native workflow records the verified ref and exact source commit in the
+ignored `local-plugins/portal-nfs/source*.json` file for the selected profile.
+Without `PLUGIN_REF`, ordinary unpinned development remains available and those
+fields are recorded as null. Keep the JSON alongside verification results. This
+checks HEAD and tracked changes, not untracked files or the provenance of previously generated exports.
+Do not use `SKIP_EXPORT=1` to claim a new source revision has been tested.
+
+Use an explicit RHDH 2.1 image reference, preferably an approved immutable digest,
+for reproducible runtime verification. The image above requires registry access.
+Testing local source exports is separate from testing a staged plugin artifact
+image. Once that image is available, record its exact digest and verify that
+artifact separately before using the result as installer release evidence.
 
 ## Connecting RHDH to a local APME pod
 
@@ -162,7 +184,7 @@ that its redirect registrations or token revocation work.
    make nfs-dev
    ```
 
-   By default, the script exports 21 Portal frontend/backend packages from the workspace checkout, generates native deployment overlays, installs them alongside stock RBAC, and refreshes mutable Module Federation metadata timestamps. This includes the optional `portal-rhdh` native header adapter. It recreates only this checkout's RHDH and one-shot installer containers. In mock mode, the stateless AAP mock can be recreated to pick up OAuth configuration. PostgreSQL, database volumes, and the separate APME pod are preserved. Stock OCI resolution can take several minutes.
+   By default, the script exports 22 Portal frontend/backend packages from the workspace checkout, generates native deployment overlays, installs them alongside stock RBAC, and refreshes mutable Module Federation metadata timestamps. This includes the optional `portal-rhdh` native header adapter. It recreates only this checkout's RHDH and one-shot installer containers. In mock mode, the stateless AAP mock can be recreated to pick up OAuth configuration. PostgreSQL, database volumes, and the separate APME pod are preserved. Stock OCI resolution can take several minutes.
 
 3. Open `http://localhost:7007` and select AAP sign-in. The generated NFS overlay uses your selected mock or real AAP provider. No `portalFrontend=nfs` query parameter is required in RHDH.
 
@@ -174,11 +196,13 @@ and Content Development catalog module. The default `aap-backend` export owns
 the AAP client and trusted organization resolver. Do not also install the legacy
 resolver or enable host-supplied resolver mode without supplying that service.
 
-The full and scaffolder presets include the optional `portal-scaffolder-module`
+The full and scaffolder presets include `aap-module-automation`, which owns AAP
+resource pickers, the user-token form decorator and the Templates Sync Now action.
+They also include the optional `portal-scaffolder-module`
 frontend module alongside stock Scaffolder. It validates contributed custom
 fields, including duplicate/reserved names. Self-service opens `/create`, with
 task history available from the native page. Collections and Git repositories
-use the Content Management page contributions. EE lifecycle operations target
+use the Content Management page contributions. The EE Definitions tab is owned by Content Management. EE lifecycle operations target
 `content-management.execution-environments`.
 
 Exports start clean to avoid stale generated lockfiles. Three backend exports
@@ -195,9 +219,9 @@ permissions, or SDK restrictions. Production installations select dynamic
 artifacts normally. For source-app presets and `app.packages.include`, use the
 plugin repository's root README, not a production configuration guide.
 
-- `PORTAL_PROFILE=full` is the default: 21 Portal packages, including
+- `PORTAL_PROFILE=full` is the default: 22 Portal packages, including
   AAP integration, portal-scaffolder, content management and APME.
-- `PORTAL_PROFILE=scaffolder` selects fourteen packages and omits APME and
+- `PORTAL_PROFILE=scaffolder` selects fifteen packages and omits APME and
   the optional Ansible overview/content-management plugins.
 - `PORTAL_PROFILE=core` selects ten packages and omits both contributors.
   Authentication and core services remain. Content Management pages are absent in this selection.
@@ -473,7 +497,7 @@ To switch a group to a direct link, remove `children` and supply exactly one `pa
    PLUGIN_REPO=/path/to/plugin-repository node scripts/check-nfs-parity.mjs
    ```
 
-   Expected: the selected profile's dev/tarball contracts match (21 Portal packages plus stock RBAC for the default full selection).
+   Expected: the selected profile's dev/tarball contracts match (22 Portal packages plus stock RBAC for the default full selection).
 
 3. After sign-in, verify the full-profile sidebar order is Ansible, Self-service, Execution Environments, Collections, Git repositories, then Administration and Settings at the bottom. Administration expands to show RBAC; Settings remains separate. Verify the old `/portal` routes show the standard not-found page and the header logo leads to Self-service.
 4. Open the repository catalog and verify Add repository, Quality, Quality settings, and Violations. Open a supported repository to verify Quality, Quality activity, Dependencies, and the overview card.

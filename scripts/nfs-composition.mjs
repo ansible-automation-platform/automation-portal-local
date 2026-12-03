@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 /** Native deployment selection. Libraries are built through their consumers. */
@@ -59,6 +60,7 @@ export function selectPlugins(
       ? [
           ["content-development", "portal-scaffolder"],
           ["aap", "scaffolder-backend-module-aap"],
+          ["aap", "aap-module-automation"],
           ["portal-core", "portal-scaffolder-module"],
           [
             "content-development",
@@ -122,7 +124,58 @@ export function selectPlugins(
   return selected;
 }
 
+/** Check an explicitly selected source revision without changing the checkout. */
+export function verifyPluginRef(env = process.env) {
+  const ref = env.PLUGIN_REF;
+  if (!ref) return undefined;
+  if (!/^[a-f0-9]{40}$/i.test(ref) && !ref.startsWith("refs/heads/")) {
+    throw new Error(
+      "PLUGIN_REF must be a full commit SHA or refs/heads/<local-branch>"
+    );
+  }
+  if (!env.PLUGIN_REPO) throw new Error("PLUGIN_REPO required with PLUGIN_REF");
+  const git = (...args) =>
+    execFileSync("git", ["-C", env.PLUGIN_REPO, ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  let expected;
+  try {
+    if (ref.startsWith("refs/heads/")) git("check-ref-format", ref);
+    expected = git(
+      "rev-parse",
+      "--verify",
+      "--end-of-options",
+      `${ref}^{commit}`
+    );
+  } catch {
+    throw new Error(
+      "PLUGIN_REF is not an available commit or local branch in PLUGIN_REPO; no fetch or checkout was performed"
+    );
+  }
+  const actual = git("rev-parse", "--verify", "HEAD");
+  if (actual !== expected) {
+    throw new Error(
+      `PLUGIN_REF mismatch: expected ${expected}, checkout HEAD is ${actual}; select the intended checkout explicitly`
+    );
+  }
+  if (
+    git(
+      "status",
+      "--porcelain",
+      "--untracked-files=no",
+      "--ignore-submodules=none"
+    )
+  ) {
+    throw new Error(
+      "PLUGIN_REF verification requires a checkout without tracked changes; preserve your work and use a clean checkout"
+    );
+  }
+  return { ref, commit: actual };
+}
+
 export function deploymentPlugins(env = process.env) {
+  verifyPluginRef(env);
   return selectPlugins(
     resolveProfile(env),
     additionalPluginNames(env),
@@ -149,6 +202,7 @@ export function profilePaths(profile, packed = false, env = process.env) {
   const suffix = `${profile === "full" ? "" : `.${profile}`}${selection}`;
   return {
     config: `overlay/app-config.portal.nfs${suffix}.yaml`,
+    source: `local-plugins/portal-nfs/source${suffix}.json`,
     compose: `overlay/compose.portal.nfs${suffix}.yaml`,
     dev: `overlay/dynamic-plugins.portal.nfs${suffix}.dev.yaml`,
     packed: `overlay/dynamic-plugins.portal.nfs${suffix}.yaml`,

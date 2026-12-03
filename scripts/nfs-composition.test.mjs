@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+import { spawnSync, execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import {
@@ -13,6 +13,7 @@ import {
   additionalPluginNames,
   deploymentPlugins,
   usesAapMock,
+  verifyPluginRef,
 } from "./nfs-composition.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -53,8 +54,8 @@ test("profile selection preserves default and PORTAL_ONLY compatibility", () => 
 });
 
 test("selection excludes artifacts, not merely sidebar links", () => {
-  assert.equal(selectPlugins("full").length, 21);
-  assert.equal(selectPlugins("scaffolder").length, 14);
+  assert.equal(selectPlugins("full").length, 22);
+  assert.equal(selectPlugins("scaffolder").length, 15);
   assert.equal(selectPlugins("core").length, 10);
   for (const profile of ["full", "scaffolder", "core"]) {
     const names = selectPlugins(profile).map(([, name]) => name);
@@ -68,6 +69,7 @@ test("selection excludes artifacts, not merely sidebar links", () => {
       names.includes("portal-scaffolder-module"),
       profile !== "core"
     );
+    assert.equal(names.includes("aap-module-automation"), profile !== "core");
     assert.ok(names.includes("portal-rhdh"));
     assert.ok(names.includes("portal-operations-backend"));
     assert.equal(names.includes("portal-scaffolder"), profile !== "core");
@@ -89,6 +91,87 @@ test("selection excludes artifacts, not merely sidebar links", () => {
         `Selected plugin must exist in the current checkout: ${workspace}/${name}`
       );
   }
+});
+
+test("source pin verifies full SHAs and local branch refs without changing the checkout", (t) => {
+  const temporary = fs.mkdtempSync(
+    path.join(os.tmpdir(), "portal-source-pin-")
+  );
+  t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync("git", ["-C", temporary, ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+  git("init", "--quiet", "--initial-branch=fixture");
+  const commit = () =>
+    git(
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.test",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "--allow-empty",
+      "--quiet",
+      "-m",
+      "fixture"
+    );
+  commit();
+  const previous = git("rev-parse", "HEAD");
+  commit();
+  const current = git("rev-parse", "HEAD");
+  const env = { PLUGIN_REPO: temporary };
+  assert.equal(verifyPluginRef(env), undefined);
+  for (const ref of [current, "refs/heads/fixture"]) {
+    assert.deepEqual(verifyPluginRef({ ...env, PLUGIN_REF: ref }), {
+      ref,
+      commit: current,
+    });
+  }
+  assert.throws(
+    () => verifyPluginRef({ ...env, PLUGIN_REF: previous }),
+    new RegExp(`expected ${previous}, checkout HEAD is ${current}`)
+  );
+  assert.throws(
+    () => deploymentPlugins({ ...env, PLUGIN_REF: previous }),
+    /PLUGIN_REF mismatch/
+  );
+  for (const ref of [
+    "fixture",
+    "refs/tags/fixture",
+    "--help",
+    "https://example.test/ref",
+  ]) {
+    assert.throws(
+      () => verifyPluginRef({ ...env, PLUGIN_REF: ref }),
+      /full commit SHA or refs\/heads/
+    );
+  }
+  assert.throws(
+    () => verifyPluginRef({ ...env, PLUGIN_REF: "refs/heads/missing" }),
+    /not an available commit/
+  );
+  assert.throws(
+    () => verifyPluginRef({ ...env, PLUGIN_REF: "refs/heads/invalid ref" }),
+    /not an available commit/
+  );
+  assert.throws(
+    () => verifyPluginRef({ PLUGIN_REF: current }),
+    /PLUGIN_REPO required/
+  );
+  fs.writeFileSync(path.join(temporary, "local-work"), "preserve me");
+  git("add", "local-work");
+  assert.throws(
+    () => verifyPluginRef({ ...env, PLUGIN_REF: current }),
+    /without tracked changes/
+  );
+  assert.equal(git("rev-parse", "HEAD"), current);
+  assert.equal(
+    fs.readFileSync(path.join(temporary, "local-work"), "utf8"),
+    "preserve me"
+  );
 });
 
 test("installation roots isolate profiles and packaging modes without deleting old data", () => {
@@ -312,6 +395,7 @@ for (const { profile, mockAap } of scenarios) {
     const env = {
       ...process.env,
       PLUGIN_REPO: fixtureRepo,
+      PLUGIN_REF: "",
       PORTAL_PROFILE: profile,
       PORTAL_ONLY: "0",
       APME_BASE_URL: "https://gateway.example.test:8443",
@@ -322,6 +406,28 @@ for (const { profile, mockAap } of scenarios) {
       TEST_EXPECTED_PROFILES: mockAap ? "mock" : "",
       OAUTH_CLIENT_SECRET: "must-not-be-inlined",
     };
+    if (profile === "full" && mockAap) {
+      const git = (...args) =>
+        execFileSync("git", ["-C", fixtureRepo, ...args], {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        }).trim();
+      git("init", "--quiet", "--initial-branch=fixture");
+      git("add", "package.json");
+      git(
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.test",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "--quiet",
+        "-m",
+        "fixture"
+      );
+      env.PLUGIN_REF = git("rev-parse", "HEAD");
+    }
     function run(script) {
       const result = spawnSync(
         process.execPath,
@@ -346,6 +452,24 @@ for (const { profile, mockAap } of scenarios) {
           (item) => JSON.stringify(item) === JSON.stringify(entry)
         )
       );
+    assert.ok(
+      config.app.extensions.some(
+        (entry) => entry["sub-page:automation-content/ee-definitions"] === true
+      )
+    );
+    assert.ok(
+      !config.app.extensions.some((entry) =>
+        Object.hasOwn(entry, "sub-page:portal-scaffolder/ee-definitions")
+      )
+    );
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(path.join(temporary, paths.source), "utf8")),
+      {
+        profile,
+        expectedRef: env.PLUGIN_REF || null,
+        commit: env.PLUGIN_REF || null,
+      }
+    );
     assert.equal(config.portal.development, undefined);
     for (const id of ["collections", "repositories"]) {
       const item = config.portal.navigation.items.find(
