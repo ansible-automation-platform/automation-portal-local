@@ -14,7 +14,7 @@ SDK libraries are not separate dynamic page plugins. Their changes are consumed 
 
 - Your plugin repository checkout contains the Portal SDK, the `portal-rhdh` profile adapter, AAP OIDC logout, and the current `content-development` and `content-management` workspaces. It must include the split AAP/Content catalog modules, the AAP/content-development Scaffolder modules, the AAP-owned organization resolver, and `portal-scaffolder-module` for native field validation. An upstream checkout or fork can be used. Re-export host and contributors from the same compatible revision.
 - On first `make nfs-dev`, the setup wizard creates `.env` only when absent, asks for missing checkout paths, and offers to clone a repository only when its destination is absent. It never changes an existing checkout's branch.
-- macOS setup can install Podman, Node.js 22, Podman Compose, and `uv` from `Brewfile.nfs` after confirmation. The wizard offers plugin workspace dependency installation with Corepack/Yarn 4 and installs `tox` with `uv` when the selected plugins need local APME.
+- macOS setup can install Podman, Node.js 22, Podman Compose, and `uv` with Homebrew after confirmation. The wizard offers plugin workspace dependency installation with Corepack/Yarn 4 and installs `tox` with `uv` when the selected plugins need local APME.
 - Podman must be initialized and running. The wizard initializes or starts the Podman machine on macOS. The selected RHDH 2.1 image requires registry access; use Podman's normal login flow if the registry asks for authentication.
 - GitHub integration credentials are configured locally if you intend to register or read GitHub repositories. Do not commit `.env` or credentials.
 

@@ -145,18 +145,18 @@ if [ "$(uname -s)" = Darwin ]; then
     fi
     echo "The NFS toolchain needs Podman, Node 22, Podman Compose, and uv."
     if [ -t 0 ]; then
-      read -r -p "Install the tools in Brewfile.nfs with Homebrew now? [y/N] " NFS_SETUP_INSTALL_TOOLS
+      read -r -p "Install them with Homebrew now? [y/N] " NFS_SETUP_INSTALL_TOOLS
     else
       NFS_SETUP_INSTALL_TOOLS=n
     fi
     case "$NFS_SETUP_INSTALL_TOOLS" in
       y|Y|yes|YES)
-        brew bundle install --file "$NFS_SETUP_ROOT/Brewfile.nfs"
+        brew install node@22 podman podman-compose uv
         NFS_SETUP_NODE_BIN="$(brew --prefix node@22)/bin"
         PATH="$NFS_SETUP_NODE_BIN:$PATH"
         export PATH
         ;;
-      *) nfs_setup_error "Install the dependencies in Brewfile.nfs, then rerun make nfs-dev." ;;
+      *) nfs_setup_error "Install the dependencies with 'brew install node@22 podman podman-compose uv', then rerun make nfs-dev." ;;
     esac
   fi
 fi
