@@ -1,6 +1,6 @@
 # Developing Portal plugins and SDK with NFS
 
-This developer procedure runs the Portal plugins and SDK from your selected development checkout on RHDH 2.1. RHDH discovers the Portal host, portal-scaffolder pages, and APME declarations through native frontend features. APME runs in its own Podman pod. The `make dev-rhdh21` workflow defaults to mock AAP authentication and supports an existing real AAP deployment with `AAP_MOCK=0`.
+This developer procedure runs the Portal plugins and SDK from your selected development checkout on RHDH 2.1. RHDH discovers the Portal host, portal-scaffolder pages, and APME declarations through native frontend features. APME runs in its own Podman pod. The `make nfs-dev` workflow defaults to mock AAP authentication and supports an existing real AAP deployment with `AAP_MOCK=0`.
 
 ## SDK development scope
 
@@ -13,7 +13,7 @@ SDK libraries are not separate dynamic page plugins. Their changes are consumed 
 ## Prerequisites
 
 - Your plugin repository checkout contains the Portal SDK, the `portal-rhdh` profile adapter, AAP OIDC logout, and the current `content-development` and `content-management` workspaces. It must include the split AAP/Content catalog modules, the AAP/content-development Scaffolder modules, the AAP-owned organization resolver, and `portal-scaffolder-module` for native field validation. An upstream checkout or fork can be used. Re-export host and contributors from the same compatible revision.
-- On first `make dev-rhdh21`, the setup wizard creates `.env` only when absent, asks for missing checkout paths, and offers to clone a repository only when its destination is absent. It never changes an existing checkout's branch.
+- On first `make nfs-dev`, the setup wizard creates `.env` only when absent, asks for missing checkout paths, and offers to clone a repository only when its destination is absent. It never changes an existing checkout's branch.
 - On macOS, if Homebrew is installed, the wizard can offer to install Podman,
   Node.js 22, and Podman Compose. It can install plugin workspace dependencies
   with Corepack/Yarn 4. The local APME profile additionally needs an APME
@@ -45,7 +45,7 @@ SDK libraries are not separate dynamic page plugins. Their changes are consumed 
 
    Replace `<development-branch>` with an existing local branch name. This guide does not require rebasing, pulling, or discarding changes.
 
-2. The first `make dev-rhdh21` initializes the RHDH submodule when needed. To initialize it yourself:
+2. The first `make nfs-dev` initializes the RHDH submodule when needed. To initialize it yourself:
 
    ```bash
    cd /path/to/automation-portal-local
@@ -152,7 +152,7 @@ optional network.
 3. Start the selected native profile. The single command starts local APME when selected plugins require it:
 
    ```bash
-   make dev-rhdh21 AAP_MOCK=0 PORTAL_ONLY=0 \
+   make nfs-dev AAP_MOCK=0 PORTAL_ONLY=0 \
      PORTAL_PROFILE=full NFS_PACKAGE_MODE=packed
    ```
 
@@ -178,7 +178,7 @@ that its redirect registrations or token revocation work.
 Run one command from the automation-portal-local checkout:
 
 ```bash
-make dev-rhdh21
+make nfs-dev
 ```
 
 On first run, the wizard creates `.env` only when absent, guides checkout selection or cloning, and offers required dependency installation. It initializes `rhdh-local`, exports the selected Portal packages, generates native overlays, and starts mock AAP plus local APME when the selected plugins need them.
@@ -240,13 +240,13 @@ checkout containing the workspace-selection helper and native export scripts.
 1. Generate/export and check contracts without changing services:
 
    ```bash
-   PORTAL_PROFILE=core PORTAL_ONLY=0 NFS_PREPARE_ONLY=1 make dev-rhdh21
+   PORTAL_PROFILE=core PORTAL_ONLY=0 NFS_PREPARE_ONLY=1 make nfs-dev
    ```
 
 2. Start that selection after successful preparation:
 
    ```bash
-   PORTAL_PROFILE=core PORTAL_ONLY=0 SKIP_EXPORT=1 make dev-rhdh21
+   PORTAL_PROFILE=core PORTAL_ONLY=0 SKIP_EXPORT=1 make nfs-dev
    ```
 
 3. Check readiness and verify that omitted contributors are absent from both
@@ -269,7 +269,7 @@ Select package names, not directory paths or URLs:
 ```bash
 PORTAL_PROFILE=core PORTAL_ONLY=0 \
 PORTAL_EXTRA_PLUGINS='@ansible/plugin-example,@ansible/plugin-example-backend' \
-NFS_PREPARE_ONLY=1 make dev-rhdh21
+NFS_PREPARE_ONLY=1 make nfs-dev
 ```
 
 The same selection drives export, workspace overlays, packed overlays, parity,
@@ -323,7 +323,7 @@ removes installed plugins. Keep all selected exports current after SDK changes.
 
    ```bash
    cd /path/to/automation-portal-local
-   make dev-rhdh21
+   make nfs-dev
    ```
 
    Exports use RHDH CLI’s `--clean` option to regenerate dynamic output and its
@@ -352,28 +352,28 @@ For frontend host or contribution changes, refresh the paired host/contributor b
 
 ```bash
 cd /path/to/automation-portal-local
-EXPORT_PLUGINS='portal-core portal-scaffolder backstage-apme' make dev-rhdh21
+EXPORT_PLUGINS='portal-core portal-scaffolder backstage-apme' make nfs-dev
 ```
 
 For a navigation-only change:
 
 ```bash
-EXPORT_PLUGINS='portal-core' make dev-rhdh21
+EXPORT_PLUGINS='portal-core' make nfs-dev
 ```
 
 Only skip exports when all installed `dist-dynamic` artifacts are current:
 
 ```bash
-SKIP_EXPORT=1 make dev-rhdh21
+SKIP_EXPORT=1 make nfs-dev
 ```
 
 To install packed exports instead of workspace directories on the same image:
 
 ```bash
-SKIP_EXPORT=1 NFS_PACKAGE_MODE=packed make dev-rhdh21
+SKIP_EXPORT=1 NFS_PACKAGE_MODE=packed make nfs-dev
 ```
 
-This packs current exports into `local-plugins/portal-nfs` and uses the separate `rhdh-local/dynamic-plugins-root-nfs-packed` installation directory. It does not delete legacy archives or database volumes. Return to workspace mode with `SKIP_EXPORT=1 make dev-rhdh21` (omit `NFS_PACKAGE_MODE=packed`).
+This packs current exports into `local-plugins/portal-nfs` and uses the separate `rhdh-local/dynamic-plugins-root-nfs-packed` installation directory. It does not delete legacy archives or database volumes. Return to workspace mode with `SKIP_EXPORT=1 make nfs-dev` (omit `NFS_PACKAGE_MODE=packed`).
 
 Use the native script rather than assuming legacy `make dev`, `make reload`, or `make start` select the native overlays.
 

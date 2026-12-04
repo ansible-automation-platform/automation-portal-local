@@ -8,7 +8,7 @@ its own Podman pod; it is not bundled in the Portal compose stack.
 Run the setup wizard and start the RHDH 2.1 Portal composition with:
 
 ```bash
-make dev-rhdh21
+make nfs-dev
 ```
 
 On first run, the wizard creates `.env` if needed, asks for missing source
@@ -32,7 +32,7 @@ The available profiles are:
 For example, start the scaffolder profile without APME:
 
 ```bash
-PORTAL_ONLY=1 make dev-rhdh21
+PORTAL_ONLY=1 make nfs-dev
 ```
 
 Use `AAP_MOCK=0` and your existing AAP credentials in `.env` to connect to

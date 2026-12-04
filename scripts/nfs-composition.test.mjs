@@ -386,7 +386,7 @@ for (const { profile, mockAap } of scenarios) {
       "check-nfs-parity.mjs",
       "nfs-composition.mjs",
       "nfs-config.mjs",
-      "start-rhdh21.sh",
+      "start-nfs.sh",
       "setup-nfs.sh",
       "refresh-nfs-cache.mjs",
     ]) {
@@ -871,7 +871,7 @@ if (args[0] === 'inspect') {
       NFS_PACKAGE_MODE: "workspace",
     });
     const start = () =>
-      spawnSync("bash", [path.join(temporary, "scripts/start-rhdh21.sh")], {
+      spawnSync("bash", [path.join(temporary, "scripts/start-nfs.sh")], {
         env,
         encoding: "utf8",
       });

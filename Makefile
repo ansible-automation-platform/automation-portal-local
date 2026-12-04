@@ -1,7 +1,7 @@
 # Automation Portal Local — Makefile
 #
 # Primary interface for local Portal development workflows.
-# Legacy Compose workflows call `make apme`; `make dev-rhdh21` uses it when the
+# Legacy Compose workflows call `make apme`; `make nfs-dev` uses it when the
 # selected RHDH 2.1 profile needs the local Gateway.
 # Run `make help` to see available targets.
 
@@ -126,7 +126,7 @@ endif
 # =====================================================================
 #  User-facing targets
 # =====================================================================
-.PHONY: help dev-rhdh21 dev start stop restart reload reload-fe dev-prompt export-plugins \
+.PHONY: help nfs-dev dev start stop restart reload reload-fe dev-prompt export-plugins \
         build-plugins clean logs status check-plugin-parity apme apme-down
 
 help: ## Show available targets
@@ -142,7 +142,7 @@ help: ## Show available targets
 	@printf '                   as OpenShift). Use SKIP_BUILD=1 only for pre-downloaded CI tarballs.\n\n'
 	@printf '  Both modes start the Almost-like-AAP mock by default and ensure APME is\n'
 	@printf '  up via \033[36mmake apme\033[0m (\033[1mtox -e up\033[0m in APME_REPO). Set PORTAL_ONLY=1 for no APME.\n\n'
-	@printf '  \033[36mmake dev-rhdh21\033[0m     Start the RHDH 2.1 Portal profile, mock AAP, and required APME\n'
+	@printf '  \033[36mmake nfs-dev\033[0m     Start the RHDH 2.1 Portal profile, mock AAP, and required APME\n'
 	@printf '                   services. First run guides local setup; later runs reuse it.\n\n'
 	@printf '\033[1mTargets\033[0m\n\n'
 	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -164,8 +164,8 @@ help: ## Show available targets
 	@printf '                          DB/sessions/proxy-cache. Composable with FRESH=1.\n'
 	@printf '                          Destructive — deletes ALL catalog/APME data.\n\n'
 
-dev-rhdh21: ## Start the RHDH 2.1 Portal stack and mock AAP (first run includes setup)
-	@"$(ROOT_DIR)/scripts/start-rhdh21.sh"
+nfs-dev: ## Start the RHDH 2.1 Portal stack and mock AAP (first run includes setup)
+	@"$(ROOT_DIR)/scripts/start-nfs.sh"
 
 apme: ## Start APME (cd APME_REPO && tox -e up)
 	@[ -d "$(APME_REPO)" ] || { \

@@ -28,7 +28,7 @@ npm start
 
 ## Startup
 
-Started automatically with `make dev`, `make start`, or `make dev-rhdh21` when
+Started automatically with `make dev`, `make start`, or `make nfs-dev` when
 `AAP_MOCK=1` (default in `.env.example`).
 
 ## Galaxy / Hub (on-demand + learned cache)

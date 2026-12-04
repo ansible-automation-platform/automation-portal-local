@@ -55,13 +55,13 @@ For the RHDH 2.1 development environment, start with one command:
 ```bash
 git clone --recurse-submodules <repo-url>
 cd automation-portal-local
-make dev-rhdh21
+make nfs-dev
 ```
 
 On first run, the setup wizard creates `.env`, helps select or clone the plugin
 checkout (and APME checkout for profiles that need it), and offers dependency
 setup. The default profile uses mock AAP and starts local APME when required.
-For a Portal profile without APME, run `PORTAL_ONLY=1 make dev-rhdh21`.
+For a Portal profile without APME, run `PORTAL_ONLY=1 make nfs-dev`.
 When startup reports ready, open http://localhost:7007 and choose **Guest → Enter**
 to get a local Backstage identity for exploration. To connect the separate mock
 AAP API provider, open **Settings → Authentication Providers** and sign in with
@@ -108,10 +108,10 @@ This is **not** webpack HMR — RHDH reloads mounted files on container restart.
 
 ## Prerequisites
 
-- **Podman** 4.x+ with `podman compose` for `make dev-rhdh21` (Compose workflows also support Docker 28.1.0+)
+- **Podman** 4.x+ with `podman compose` for `make nfs-dev` (Compose workflows also support Docker 28.1.0+)
 - **8 GB+ RAM** (RHDH + PostgreSQL; more when APME is running)
 
-For RHDH 2.1 plugin development, `make dev-rhdh21` requires Git, curl, Node.js 22 or
+For RHDH 2.1 plugin development, `make nfs-dev` requires Git, curl, Node.js 22 or
 newer with Corepack, Podman, Podman Compose, and the plugin source checkout.
 Its first-run wizard can offer dependency installation on macOS when Homebrew
 is already installed. On other platforms, install these dependencies before
@@ -159,7 +159,7 @@ Skip rebuild with pre-downloaded `.tgz`: `make start SKIP_BUILD=1`.
 
 ### Option C: RHDH 2.1 composition
 
-`make dev-rhdh21` exports the selected packages from `PLUGIN_REPO`, generates the
+`make nfs-dev` exports the selected packages from `PLUGIN_REPO`, generates the
 RHDH 2.1 configuration, installs them, and starts RHDH. The first-run wizard
 helps with local checkouts and dependencies. See the [RHDH 2.1 development guide](docs/portal-plugin-sdk-development.md).
 
@@ -183,7 +183,7 @@ No local Node.js required. See [EAP Distribution](#eap-distribution).
 | `APME_REPO`                    | When local APME is used | `$HOME/github/apme`                    | APME checkout used to run the local Gateway |
 | `APME_BASE_URL`                | No                    | `http://host.containers.internal:8080` | Gateway URL from RHDH (when `PORTAL_ONLY!=1`)                  |
 | `RHDH_IMAGE`                   | No                    | `quay.io/rhdh-community/rhdh:1.10`     | RHDH base image                                                |
-| `NFS_RHDH_IMAGE`               | No                    | `registry.redhat.io/rhdh/rhdh-hub-rhel10:2.1` | RHDH 2.1 image for `make dev-rhdh21` |
+| `NFS_RHDH_IMAGE`               | No                    | `registry.redhat.io/rhdh/rhdh-hub-rhel10:2.1` | RHDH 2.1 image for `make nfs-dev` |
 | `NODE_TLS_REJECT_UNAUTHORIZED` | No                    | `0`                                    | Set to `0` for self-signed AAP certs (dev only)                |
 
 See `.env.example` for the full list including GitHub/GitLab and database variables.
@@ -192,7 +192,7 @@ See `.env.example` for the full list including GitHub/GitLab and database variab
 
 | Target                  | Description                                                                |
 | ----------------------- | -------------------------------------------------------------------------- |
-| `make dev-rhdh21`          | RHDH 2.1 workflow; guided first-run setup, export, install, and start       |
+| `make nfs-dev`          | RHDH 2.1 workflow; guided first-run setup, export, install, and start       |
 | `make dev`              | Dev loop: ensure APME + mount `dist-dynamic` + compose up                  |
 | `make start`            | Tarball mode: ensure APME + build `.tgz` + start (`SKIP_BUILD=1` to reuse) |
 | `make check-nfs-parity` | Validate the selected RHDH 2.1 workspace or packed configuration            |
@@ -238,7 +238,7 @@ tar czf automation-portal-local-multiorg.tar.gz \
 
 ## Compose Architecture
 
-`make dev` and `make start` use this Compose layout. `make dev-rhdh21` runs
+`make dev` and `make start` use this Compose layout. `make nfs-dev` runs
 the RHDH 2.1 composition described in the [developer guide](docs/portal-plugin-sdk-development.md).
 
 ```
@@ -264,7 +264,7 @@ the RHDH 2.1 composition described in the [developer guide](docs/portal-plugin-s
                                   ▼
                     ┌─────────────────────────┐
                     │ APME pod (make apme or  │
-                    │       make dev-rhdh21)    │
+                    │       make nfs-dev)    │
                     │  tox -e up in APME_REPO │
                     │  Gateway :8080          │
                     └─────────────────────────┘
@@ -301,4 +301,4 @@ automation-portal-local/
 | [ansible-backstage-plugins](https://github.com/ansible/ansible-backstage-plugins)           | Portal plugin source code                             |
 | [ansible-rhdh-plugins](https://github.com/ansible-automation-platform/ansible-rhdh-plugins) | Plugin packaging + early-access CI                    |
 | [ansible-portal-chart](https://github.com/ansible-automation-platform/ansible-portal-chart) | Helm chart (OpenShift/K8s)                            |
-| [apme](https://github.com/ansible/apme)                                                     | APME engine — local pod via `make apme` or `make dev-rhdh21` when selected |
+| [apme](https://github.com/ansible/apme)                                                     | APME engine — local pod via `make apme` or `make nfs-dev` when selected |
