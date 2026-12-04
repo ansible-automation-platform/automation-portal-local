@@ -550,7 +550,8 @@ for (const { profile, mockAap } of scenarios) {
     const config = load(paths.config);
     const dynamicPlugins = load(paths.dev);
     assert.equal(
-      Object.hasOwn(config.auth.providers, "guest"),
+      config.auth.providers.guest !== null &&
+        config.auth.providers.guest !== undefined,
       mockAap,
       "Guest sign-in must only be configured for mock AAP"
     );

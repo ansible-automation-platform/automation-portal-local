@@ -43,13 +43,22 @@ const config = yaml.load(
 // RHDH 2.1 discovers frontend features, not legacy routes/mountPoints/API factories.
 delete config.dynamicPlugins;
 delete config.auth.signInPage;
+const configuredApmeBaseUrl =
+  process.env.APME_BASE_URL ||
+  config.ansible.apme?.baseUrl ||
+  "http://host.containers.internal:8080";
+const normalizedApmeBaseUrl = configuredApmeBaseUrl.replace(/\/+$/, "");
+// Loopback resolves inside the RHDH container, not on the host running APME.
+const apmeBaseUrlForRhdh = [
+  "http://localhost:8080",
+  "http://127.0.0.1:8080",
+].includes(normalizedApmeBaseUrl)
+  ? "http://host.containers.internal:8080"
+  : configuredApmeBaseUrl;
 config.ansible.apme = {
   ...config.ansible.apme,
   enabled: withApme,
-  baseUrl:
-    process.env.APME_BASE_URL ||
-    config.ansible.apme?.baseUrl ||
-    "http://host.containers.internal:8080",
+  baseUrl: apmeBaseUrlForRhdh,
 };
 if (mockAap) {
   configureMockAap(config);
@@ -57,9 +66,8 @@ if (mockAap) {
   config.catalog.providers.rhaap.development.multiOrgEnabled = false;
 } else {
   // Keep real credentials as environment references and retain organization policy.
-  // Guest sign-in grants the local Guest identity admin access; remove the
-  // provider entirely when connecting to a real AAP deployment.
-  delete config.auth.providers.guest;
+  // Null masks the Guest provider inherited from rhdh-local's base config.
+  config.auth.providers.guest = null;
   for (const provider of Object.values(config.auth.providers.rhaap)) {
     provider.tokenHost ??= "${AAP_HOST_URL}";
   }

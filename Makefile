@@ -73,9 +73,10 @@ endif
 # APME Gateway URL (plugins still load unless PORTAL_ONLY=1)
 _PORTAL_ONLY := $(shell echo '$(PORTAL_ONLY)' | tr '[:upper:]' '[:lower:]')
 ifeq ($(filter 1 true yes on,$(_PORTAL_ONLY)),)
-  # APME plugins enabled — rewrite removed compose hostname if present in .env
+  # APME plugins enabled — rewrite only the removed compose hostname, preserving
+  # remote endpoints whose host happens to contain the same name.
   _APME_URL_RAW := $(if $(APME_BASE_URL),$(APME_BASE_URL),http://host.containers.internal:8080)
-  ifneq ($(findstring apme-gateway,$(_APME_URL_RAW)),)
+  ifneq ($(filter http://apme-gateway:8080 http://apme-gateway:8080/%,$(_APME_URL_RAW)),)
     override APME_BASE_URL := http://host.containers.internal:8080
   else
     override APME_BASE_URL := $(_APME_URL_RAW)

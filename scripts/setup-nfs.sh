@@ -26,6 +26,12 @@ nfs_setup_valid_env_path() {
   [ -d "$1" ]
 }
 
+nfs_setup_absolute_env_path() {
+  local absolute
+  absolute="$(cd -- "$1" && pwd -P)" || return 1
+  printf '%s' "$absolute"
+}
+
 nfs_setup_write_env_value() {
   local key="$1" value="$2" temp
   temp="$(mktemp "$NFS_SETUP_ROOT/.env.XXXXXX")"
@@ -81,7 +87,7 @@ nfs_setup_load_env_file() {
 nfs_setup_detect_repo() {
   local current="$1" fallback="$2" key="$3" label="$4" answer="" clone_url=""
   if nfs_setup_valid_env_path "$current"; then
-    printf '%s' "$current"
+    nfs_setup_absolute_env_path "$current" || return 1
     return 0
   fi
   answer="$(nfs_setup_prompt "$label checkout path" "$fallback")" || return 1
@@ -112,6 +118,10 @@ nfs_setup_detect_repo() {
     nfs_setup_error "$label checkout does not exist or its path contains unsupported characters: $answer"
     return 1
   fi
+  answer="$(nfs_setup_absolute_env_path "$answer")" || {
+    nfs_setup_error "Could not resolve $label checkout path: $answer"
+    return 1
+  }
   nfs_setup_write_env_value "$key" "$answer"
   printf '%s' "$answer"
 }
