@@ -13,9 +13,9 @@ SDK libraries are not separate dynamic page plugins. Their changes are consumed 
 ## Prerequisites
 
 - Your plugin repository checkout contains the Portal SDK, the `portal-rhdh` profile adapter, AAP OIDC logout, and the current `content-development` and `content-management` workspaces. It must include the split AAP/Content catalog modules, the AAP/content-development Scaffolder modules, the AAP-owned organization resolver, and `portal-scaffolder-module` for native field validation. An upstream checkout or fork can be used. Re-export host and contributors from the same compatible revision.
-- The automation-portal-local checkout includes `scripts/start-nfs.sh`, `scripts/prepare-nfs.mjs`, and `scripts/refresh-nfs-cache.mjs`, plus initialized `rhdh-local` submodules.
-- Node.js 22 and Corepack/Yarn 4 are available in the plugin checkout, and plugin dependencies are installed.
-- Podman Compose is available. Your APME checkout has its documented `tox -e up` prerequisites and enough resources for the full stack.
+- On first `make nfs-dev`, the setup wizard creates `.env` only when absent, asks for missing checkout paths, and offers to clone a repository only when its destination is absent. It never changes an existing checkout's branch.
+- macOS setup can install Podman, Node.js 22, Podman Compose, and `uv` from `Brewfile.nfs` after confirmation. The wizard offers plugin workspace dependency installation with Corepack/Yarn 4 and installs `tox` with `uv` when the selected plugins need local APME.
+- Podman must be initialized and running. The wizard initializes or starts the Podman machine on macOS. The selected RHDH 2.1 image requires registry access; use Podman's normal login flow if the registry asks for authentication.
 - GitHub integration credentials are configured locally if you intend to register or read GitHub repositories. Do not commit `.env` or credentials.
 
 ## Configuring the local checkouts
@@ -38,24 +38,24 @@ SDK libraries are not separate dynamic page plugins. Their changes are consumed 
 
    Replace `<development-branch>` with an existing local branch name. This guide does not require rebasing, pulling, or discarding changes.
 
-2. In automation-portal-local, initialize the submodule when needed:
+2. The first `make nfs-dev` initializes the RHDH submodule when needed. To initialize it yourself:
 
    ```bash
    cd /path/to/automation-portal-local
    git submodule update --init --recursive
    ```
 
-3. Create `.env` from `.env.example` only if it does not already exist. Preserve existing credentials and other overrides. Set these fields:
+3. The setup wizard copies `.env.example` only if `.env` does not exist. It preserves existing values and prompts for checkout paths. To configure the main values manually:
 
    ```dotenv
    PLUGIN_REPO=/path/to/plugin-repository
    APME_REPO=/path/to/apme
    PORTAL_ONLY=0
    AAP_MOCK=1
-   RHDH_IMAGE=registry.redhat.io/rhdh/rhdh-hub-rhel10:2.1
+   NFS_RHDH_IMAGE=registry.redhat.io/rhdh/rhdh-hub-rhel10:2.1
    ```
 
-   These are the minimal checkout/image settings for the full-stack mock development path. Retain the remaining required values from `.env.example`. To use your existing AAP deployment, follow the real-AAP procedure below.
+   Set `PLUGIN_REPO` and `APME_REPO` if you want to select existing checkouts explicitly. Retain the mock defaults from `.env.example`. To use your existing AAP deployment, follow the real-AAP procedure below.
 
 ### Verifying a selected source revision
 
@@ -142,10 +142,9 @@ optional network.
    For a separately running source app, register its configured backend callback
    and its post-logout URI `http://localhost:3000/` in the matching application.
 
-3. Start APME with `make apme` if your selected preset includes it, then export, pack and start RHDH once:
+3. Start the selected native profile. The single command starts local APME when selected plugins require it:
 
    ```bash
-   make apme
    make nfs-dev AAP_MOCK=0 PORTAL_ONLY=0 \
      PORTAL_PROFILE=full NFS_PACKAGE_MODE=packed
    ```
@@ -169,24 +168,17 @@ that its redirect registrations or token revocation work.
 
 ## Starting the stack
 
-1. For a selection containing APME, start it through its supported orchestration if it is not already running:
+Run one command from the automation-portal-local checkout:
 
-   ```bash
-   cd /path/to/automation-portal-local
-   make apme
-   ```
+```bash
+make nfs-dev
+```
 
-   This runs `tox -e up` in `APME_REPO`. `make nfs-dev` does not start the APME pod itself.
+On first run, the wizard creates `.env` only when absent, guides checkout selection or cloning, and offers required dependency installation. It initializes `rhdh-local`, exports the selected Portal packages, generates native overlays, and starts mock AAP plus local APME when the selected plugins need them.
 
-2. Start or update native RHDH:
+Startup waits for plugin installation and for RHDH `/healthcheck` to return HTTP 200. It recreates only this checkout's RHDH and one-shot installer containers. PostgreSQL data and APME history are preserved. Stock OCI resolution can take several minutes.
 
-   ```bash
-   make nfs-dev
-   ```
-
-   By default, the script exports 22 Portal frontend/backend packages from the workspace checkout, generates native deployment overlays, installs them alongside stock RBAC, and refreshes mutable Module Federation metadata timestamps. This includes the optional `portal-rhdh` native header adapter. It recreates only this checkout's RHDH and one-shot installer containers. In mock mode, the stateless AAP mock can be recreated to pick up OAuth configuration. PostgreSQL, database volumes, and the separate APME pod are preserved. Stock OCI resolution can take several minutes.
-
-3. Open `http://localhost:7007` and select AAP sign-in. The generated NFS overlay uses your selected mock or real AAP provider. No `portalFrontend=nfs` query parameter is required in RHDH.
+Open `http://localhost:7007` and select AAP sign-in. Mock AAP defaults to `user/password`. No `portalFrontend=nfs` query parameter is required in RHDH.
 
 ## Current native host composition
 
@@ -435,7 +427,7 @@ app:
     - nav-content:app/portal: true
 portal:
   navigation:
-    topOffset: 0
+    topOffset: 64
     items:
       - id: ansible
         page: page:ansible
@@ -465,7 +457,7 @@ portal:
         placement: bottom
 ```
 
-Disabling the stock attachment is necessary because the native navigation content input accepts one component. The generated top offset is zero for this RHDH layout. Without a landing override, the app root redirects to Self-service only when installed; otherwise it shows the neutral host fallback. The host selects discovered navigation items by exact route or page extension ID in configured order; it does not invent missing entries or grant permissions. Unlisted routes and their APIs remain installed. The duplicate `/portal/catalog`, `/portal/entity/...`, and `/portal/start` routes are removed, not merely hidden.
+Disabling the stock attachment is necessary because the native navigation content input accepts one component. The generated top offset is 64px to clear the fixed RHDH header. Without a landing override, the app root redirects to Self-service only when installed; otherwise it shows the neutral host fallback. The host selects discovered navigation items by exact route or page extension ID in configured order; it does not invent missing entries or grant permissions. Unlisted routes and their APIs remain installed. The duplicate `/portal/catalog`, `/portal/entity/...`, and `/portal/start` routes are removed, not merely hidden.
 
 For a minimal direct Administration link, use:
 

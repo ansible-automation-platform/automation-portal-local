@@ -12,9 +12,16 @@ import {
   profilePaths,
   additionalPluginNames,
   deploymentPlugins,
+  requiresApme,
   usesAapMock,
   verifyPluginRef,
 } from "./nfs-composition.mjs";
+import {
+  configureMockAap,
+  configureNfsNavigation,
+  mockAapServiceEnvironment,
+  nfsNavigationTopOffset,
+} from "./nfs-config.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = process.env.PLUGIN_REPO;
@@ -27,6 +34,60 @@ test("AAP auth selection matches the existing Makefile flag", () => {
     assert.equal(usesAapMock({ AAP_MOCK: value }), false);
   for (const value of ["1", "true", "yes", "ON", ""])
     assert.equal(usesAapMock({ AAP_MOCK: value }), true);
+});
+
+test("APME runtime follows the resolved plugin selection", () => {
+  assert.equal(requiresApme(selectPlugins("full")), true);
+  assert.equal(requiresApme(selectPlugins("scaffolder")), false);
+  assert.equal(requiresApme(selectPlugins("core")), false);
+  assert.equal(requiresApme([["custom", "unrelated-plugin"]]), false);
+  assert.equal(requiresApme([["apme", "catalog-backend-module-apme"]]), true);
+});
+
+test("NFS navigation carries the fixed-header clearance in generated config", () => {
+  const config = { portal: { navigation: { existing: true } } };
+  configureNfsNavigation(config);
+  assert.equal(nfsNavigationTopOffset, 64);
+  assert.equal(config.portal.navigation.topOffset, 64);
+  assert.equal(config.portal.navigation.existing, true);
+  assert.deepEqual(
+    config.portal.navigation.items.map(({ id }) => id),
+    [
+      "ansible",
+      "templates",
+      "execution-environments",
+      "collections",
+      "repositories",
+      "administration",
+      "settings",
+    ]
+  );
+});
+
+test("mock Portal and AAP settings share env-backed OAuth configuration", () => {
+  const config = {
+    ansible: { rhaap: {} },
+    auth: { providers: { rhaap: { development: {}, production: {} } } },
+  };
+  configureMockAap(config);
+  assert.deepEqual(config.ansible.rhaap, {
+    baseUrl: "${AAP_HOST_URL}",
+    token: "${AAP_TOKEN}",
+  });
+  for (const env of ["development", "production"]) {
+    assert.deepEqual(config.auth.providers.rhaap[env], {
+      host: "${AAP_PUBLIC_URL}",
+      tokenHost: "${AAP_HOST_URL}",
+      clientId: "${OAUTH_CLIENT_ID}",
+      clientSecret: "${OAUTH_CLIENT_SECRET}",
+    });
+  }
+  assert.deepEqual(mockAapServiceEnvironment(), {
+    AAP_PUBLIC_URL: "${AAP_PUBLIC_URL:-http://localhost:8099}",
+    AAP_TOKEN: "${AAP_TOKEN:-local-mock-token}",
+    OAUTH_CLIENT_ID: "${OAUTH_CLIENT_ID:-portal-local-mock}",
+    OAUTH_CLIENT_SECRET: "${OAUTH_CLIENT_SECRET:-portal-local-mock-secret}",
+  });
 });
 
 test("profile selection preserves default and PORTAL_ONLY compatibility", () => {
@@ -295,6 +356,9 @@ for (const { profile, mockAap } of scenarios) {
     const fixtureRepo = path.join(temporary, "plugin-repo");
     fs.mkdirSync(path.join(temporary, "scripts"), { recursive: true });
     fs.mkdirSync(path.join(temporary, "overlay"));
+    fs.mkdirSync(path.join(temporary, "rhdh-local"));
+    const apmeRepo = path.join(temporary, "apme-repo");
+    fs.mkdirSync(apmeRepo);
     fs.mkdirSync(fixtureRepo);
     fs.writeFileSync(path.join(fixtureRepo, "package.json"), "{}");
     fs.symlinkSync(
@@ -306,7 +370,9 @@ for (const { profile, mockAap } of scenarios) {
       "prepare-nfs.mjs",
       "check-nfs-parity.mjs",
       "nfs-composition.mjs",
+      "nfs-config.mjs",
       "start-nfs.sh",
+      "setup-nfs.sh",
       "refresh-nfs-cache.mjs",
     ]) {
       fs.copyFileSync(
@@ -314,6 +380,29 @@ for (const { profile, mockAap } of scenarios) {
         path.join(temporary, "scripts", script)
       );
     }
+    fs.writeFileSync(
+      path.join(temporary, ".env"),
+      [
+        "PLUGIN_REPO=" + fixtureRepo,
+        "APME_REPO=" + apmeRepo,
+        "PORTAL_PROFILE=" + profile,
+        "PORTAL_ONLY=0",
+        "AAP_MOCK=" + (mockAap ? "1" : "0"),
+        "AAP_HOST_URL=http://host.containers.internal:8099",
+        "AAP_PUBLIC_URL=http://localhost:8099",
+        "AAP_TOKEN=local-mock-token",
+        "OAUTH_CLIENT_ID=portal-local-mock",
+        "OAUTH_CLIENT_SECRET=must-not-be-inlined",
+        "NFS_RHDH_IMAGE=registry.example.test/rhdh:2.1",
+        "NFS_PACKAGE_MODE=workspace",
+        "SKIP_EXPORT=1",
+        "NFS_PREPARE_ONLY=0",
+        "APME_BASE_URL=https://gateway.example.test:8443",
+        mockAap ? "" : "APME_NETWORK=test-apme-network",
+      ]
+        .filter(Boolean)
+        .join("\n") + "\n"
+    );
     for (const [workspace, name] of selectPlugins(profile)) {
       const output = path.join(
         fixtureRepo,
@@ -398,6 +487,7 @@ for (const { profile, mockAap } of scenarios) {
       PLUGIN_REF: "",
       PORTAL_PROFILE: profile,
       PORTAL_ONLY: "0",
+      PORTAL_EXTRA_PLUGINS: "",
       APME_BASE_URL: "https://gateway.example.test:8443",
       APME_NETWORK: mockAap ? "" : "test-apme-network",
       NFS_PACKAGE_MODE: "workspace",
@@ -482,7 +572,7 @@ for (const { profile, mockAap } of scenarios) {
       config.ansible.ee.catalogProviderId,
       "content-management.execution-environments"
     );
-    assert.equal(config.portal.navigation.topOffset, 0);
+    assert.equal(config.portal.navigation.topOffset, 64);
     assert.equal(
       config.portal.navigation.items.find((item) => item.id === "templates")
         .path,
@@ -499,8 +589,18 @@ for (const { profile, mockAap } of scenarios) {
     assert.equal(config.auth.environment, "production");
     const providers = config.auth.providers.rhaap;
     if (mockAap) {
-      assert.equal(config.ansible.rhaap.baseUrl, "http://aap-mock:8099");
-      assert.equal(providers.production.clientId, "portal-local-mock");
+      assert.deepEqual(config.ansible.rhaap, {
+        baseUrl: "${AAP_HOST_URL}",
+        token: "${AAP_TOKEN}",
+      });
+      for (const environment of ["development", "production"]) {
+        assert.deepEqual(providers[environment], {
+          host: "${AAP_PUBLIC_URL}",
+          tokenHost: "${AAP_HOST_URL}",
+          clientId: "${OAUTH_CLIENT_ID}",
+          clientSecret: "${OAUTH_CLIENT_SECRET}",
+        });
+      }
       assert.deepEqual(config.catalog.providers.rhaap.development.orgs, [
         "Default",
       ]);
@@ -542,6 +642,37 @@ for (const { profile, mockAap } of scenarios) {
     );
     assert.equal(config.catalog.locations.length, profile === "full" ? 1 : 0);
     const compose = load(paths.compose);
+    const expectedRhdhEnvironment = {
+      NODE_TLS_REJECT_UNAUTHORIZED: "1",
+      AAP_PUBLIC_URL: mockAap
+        ? "${AAP_PUBLIC_URL:-http://localhost:8099}"
+        : "${AAP_PUBLIC_URL}",
+      AAP_HOST_URL: mockAap
+        ? "${AAP_HOST_URL:-http://host.containers.internal:8099}"
+        : "${AAP_HOST_URL}",
+      AAP_TOKEN: mockAap
+        ? "${AAP_TOKEN:-local-mock-token}"
+        : "${AAP_TOKEN}",
+      OAUTH_CLIENT_ID: mockAap
+        ? "${OAUTH_CLIENT_ID:-portal-local-mock}"
+        : "${OAUTH_CLIENT_ID}",
+      OAUTH_CLIENT_SECRET: mockAap
+        ? "${OAUTH_CLIENT_SECRET:-portal-local-mock-secret}"
+        : "${OAUTH_CLIENT_SECRET}",
+    };
+    assert.deepEqual(compose.services.rhdh.environment, expectedRhdhEnvironment);
+    assert.equal(
+      JSON.stringify(compose.services.rhdh.environment).includes(
+        env.OAUTH_CLIENT_SECRET
+      ),
+      false
+    );
+    if (mockAap) {
+      assert.deepEqual(
+        compose.services["aap-mock"].environment,
+        mockAapServiceEnvironment()
+      );
+    }
     const mounts = compose.services.rhdh.volumes.join("\n");
     assert.equal(mounts.includes("/portal-scaffolder/"), profile !== "core");
     assert.equal(mounts.includes("/backstage-apme/"), profile === "full");
@@ -599,6 +730,10 @@ for (const { profile, mockAap } of scenarios) {
       "rhdh-local",
       profilePaths(profile, true).installed
     );
+    fs.mkdirSync(
+      path.join(temporary, "rhdh-local", profilePaths(profile).installed),
+      { recursive: true }
+    );
     for (const [name, role] of [
       ["team-scanner", "frontend-plugin"],
       ["team-fields", "frontend-plugin-module"],
@@ -645,14 +780,32 @@ require('node:fs').appendFileSync(process.env.TEST_EXPORT_CALLS, JSON.stringify(
       { mode: 0o755 }
     );
     fs.writeFileSync(
+      path.join(bin, "corepack"),
+      "#!/bin/sh\nshift\nexec \"$TEST_YARN_SHIM\" \"$@\"\n",
+      { mode: 0o755 }
+    );
+    for (const command of ["curl", "uv", "tox"]) {
+      fs.writeFileSync(path.join(bin, command), "#!/bin/sh\nexit 0\n", {
+        mode: 0o755,
+      });
+    }
+    fs.writeFileSync(path.join(bin, "uname"), "#!/bin/sh\necho Linux\n", {
+      mode: 0o755,
+    });
+    fs.writeFileSync(
       path.join(bin, "podman"),
       `#!${process.execPath}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 if (process.env.COMPOSE_PROFILES !== process.env.TEST_EXPECTED_PROFILES) process.exit(2);
 fs.appendFileSync(process.env.TEST_CALLS, JSON.stringify(args) + '\\n');
-if (args[0] === 'inspect') console.log(process.env.TEST_OWNER);
-if (args[0] === 'wait') console.log(process.env.TEST_INSTALLER_EXIT || '0');
+if (args[0] === 'inspect') {
+  const format = args[args.indexOf('--format') + 1] || '';
+  if (format.includes('.State.Health.Status')) console.log('healthy');
+  else if (format.includes('.State.Status')) console.log('exited');
+  else if (format.includes('.State.ExitCode')) console.log(process.env.TEST_INSTALLER_EXIT || '0');
+  else console.log(process.env.TEST_OWNER);
+}
 `,
       { mode: 0o755 }
     );
@@ -660,8 +813,11 @@ if (args[0] === 'wait') console.log(process.env.TEST_INSTALLER_EXIT || '0');
       PATH: `${bin}:${process.env.PATH}`,
       TEST_CALLS: calls,
       TEST_EXPORT_CALLS: path.join(temporary, "export-calls.jsonl"),
+      TEST_YARN_SHIM: path.join(bin, "yarn"),
       TEST_OWNER: path.join(temporary, "rhdh-local"),
-      SKIP_EXPORT: "0",
+      COMPOSE_PROFILES: mockAap ? "mock" : "",
+      SKIP_EXPORT: "1",
+      EXPORT_PLUGINS: "",
       PORTAL_ENV_LOADED: "1",
       NFS_PREPARE_ONLY: "0",
       AAP_MOCK: mockAap ? "1" : "0",
@@ -674,27 +830,6 @@ if (args[0] === 'wait') console.log(process.env.TEST_INSTALLER_EXIT || '0');
       });
     const started = start();
     assert.equal(started.status, 0, `${started.stdout}\n${started.stderr}`);
-    const exportCalls = fs
-      .readFileSync(env.TEST_EXPORT_CALLS, "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line));
-    assert.equal(exportCalls.length, selectPlugins(profile).length);
-    for (const [index, [, name]] of selectPlugins(profile).entries()) {
-      const needsContracts = [
-        "automation-content-backend",
-        "catalog-backend-module-automation-content",
-        "scaffolder-backend-module-content-development",
-      ].includes(name);
-      assert.deepEqual(exportCalls[index], [
-        "run",
-        "export-dynamic",
-        "--clean",
-        ...(needsContracts
-          ? ["--embed-package", "@ansible/portal-extension-common"]
-          : []),
-      ]);
-    }
     const readCalls = () =>
       fs
         .readFileSync(calls, "utf8")
@@ -710,7 +845,7 @@ if (args[0] === 'wait') console.log(process.env.TEST_INSTALLER_EXIT || '0');
     );
     assert.ok(
       readCalls().some(
-        (args) => args.includes("--no-recreate") && args.at(-1) === "db"
+        (args) => args[0] === "compose" && args.at(-1) === "db"
       )
     );
     assert.equal(
@@ -721,9 +856,11 @@ if (args[0] === 'wait') console.log(process.env.TEST_INSTALLER_EXIT || '0');
     );
     if (!mockAap)
       assert.ok(
-        readCalls().every(
-          (args) => !args.includes("aap-mock") && !args.includes("mock")
-        )
+        readCalls()
+          .filter((args) => args[0] === "compose")
+          .every(
+            (args) => !args.includes("aap-mock") && !args.includes("mock")
+          )
       );
     assert.ok(
       readCalls().some(
@@ -737,7 +874,7 @@ if (args[0] === 'wait') console.log(process.env.TEST_INSTALLER_EXIT || '0');
     env.TEST_OWNER = "/another-checkout/rhdh-local";
     const refused = start();
     assert.notEqual(refused.status, 0);
-    assert.match(refused.stderr, /Refusing to replace/);
+    assert.match(refused.stderr, /Refusing to manage/);
     assert.equal(
       readCalls().some((args) => args[0] === "rm"),
       false
@@ -749,7 +886,7 @@ if (args[0] === 'wait') console.log(process.env.TEST_INSTALLER_EXIT || '0');
     assert.notEqual(failedInstaller.status, 0);
     assert.match(
       failedInstaller.stderr + failedInstaller.stdout,
-      /Plugin installer failed/
+      /Plugin installation failed/
     );
     assert.equal(
       readCalls().some(

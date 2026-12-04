@@ -46,6 +46,10 @@ export function additionalPluginNames(env = process.env) {
   return names.sort();
 }
 
+export function requiresApme(plugins) {
+  return plugins.some(([workspace]) => workspace === "apme");
+}
+
 export function selectPlugins(
   profile,
   extras = [],

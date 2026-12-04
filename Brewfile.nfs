@@ -1,0 +1,4 @@
+brew "node@22"
+brew "podman"
+brew "podman-compose"
+brew "uv"

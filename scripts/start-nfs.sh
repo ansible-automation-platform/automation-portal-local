@@ -1,77 +1,243 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -euo pipefail
+
 TASK_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$TASK_ROOT"
-if [ "${PORTAL_ENV_LOADED:-0}" != 1 ] && [ -f .env ]; then
-  set -a
-  source .env
-  set +a
-fi
+source "$TASK_ROOT/scripts/setup-nfs.sh"
+
 export AAP_MOCK
 AAP_MOCK="$(node --input-type=module -e 'import {usesAapMock} from "./scripts/nfs-composition.mjs"; console.log(usesAapMock() ? "1" : "0")')"
 COMPOSE_PROFILES=""
 if [ "$AAP_MOCK" = 1 ]; then COMPOSE_PROFILES=mock; fi
 export COMPOSE_PROFILES
-# Resolve before exports or writes; reject invalid/conflicting selections early.
+
 selected_plugins="$(node scripts/nfs-composition.mjs)"
 compose_overlay="$(node --input-type=module -e 'import {resolveProfile,profilePaths} from "./scripts/nfs-composition.mjs"; console.log(profilePaths(resolveProfile()).compose)')"
+with_apme=0
+if printf '%s\n' "$selected_plugins" | grep -q '^apme/'; then with_apme=1; fi
+
+NFS_RHDH_IMAGE="${NFS_RHDH_IMAGE:-registry.redhat.io/rhdh/rhdh-hub-rhel10:2.1}"
+RHDH_IMAGE="$NFS_RHDH_IMAGE"
+export NFS_RHDH_IMAGE RHDH_IMAGE
+
 if [ "${SKIP_EXPORT:-0}" != 1 ]; then
-for item in $selected_plugins; do
-  name="${item##*/}"
-  if [ -n "${EXPORT_PLUGINS:-}" ]; then
-    case " $EXPORT_PLUGINS " in *" $name "*) ;; *) continue ;; esac
-  fi
-  source_dir="$PLUGIN_REPO/workspaces/${item%/*}/plugins/$name"
-  echo "Exporting $name (log: /tmp/anstrat-rhdh-export-$name.log)"
-  (
-    cd "$source_dir"
-    # These backend closures consume SDK contracts through embedded libraries.
-    # Embed the checkout's contracts explicitly instead of resolving an npm copy.
-    set -- --clean
-    case "$name" in
-      automation-content-backend|catalog-backend-module-automation-content|scaffolder-backend-module-content-development)
-        set -- "$@" --embed-package @ansible/portal-extension-common ;;
-    esac
-    NODE_TLS_REJECT_UNAUTHORIZED=1 yarn run export-dynamic "$@"
-  ) > "/tmp/anstrat-rhdh-export-$name.log" 2>&1 || { tail -40 "/tmp/anstrat-rhdh-export-$name.log"; exit 1; }
-done
+  for item in $selected_plugins; do
+    name="${item##*/}"
+    if [ -n "${EXPORT_PLUGINS:-}" ]; then
+      case " $EXPORT_PLUGINS " in *" $name "*) ;; *) continue ;; esac
+    fi
+    source_dir="$PLUGIN_REPO/workspaces/${item%/*}/plugins/$name"
+    echo "Exporting $name (log: /tmp/anstrat-rhdh-export-$name.log)"
+    (
+      cd "$source_dir"
+      set -- --clean
+      case "$name" in
+        automation-content-backend|catalog-backend-module-automation-content|scaffolder-backend-module-content-development)
+          set -- "$@" --embed-package @ansible/portal-extension-common ;;
+      esac
+      NODE_TLS_REJECT_UNAUTHORIZED=1 corepack yarn run export-dynamic "$@"
+    ) > "/tmp/anstrat-rhdh-export-$name.log" 2>&1 || {
+      tail -40 "/tmp/anstrat-rhdh-export-$name.log"
+      exit 1
+    }
+  done
 fi
+
 node scripts/prepare-nfs.mjs
 node scripts/check-nfs-parity.mjs
 if [ "${NFS_PREPARE_ONLY:-0}" = 1 ]; then
-  echo 'Native configuration prepared and parity checked; no services changed.'
+  echo "Native configuration prepared and parity checked; no services changed."
   exit 0
 fi
 if [ "${NFS_PACKAGE_MODE:-workspace}" = packed ]; then
   node scripts/pack-nfs.mjs
 fi
-make _env-files _overlays AAP_MOCK="$AAP_MOCK"
-cd rhdh-local
-# Runtime containers retain bind mounts and --requires dependencies. Recreate
-# only this checkout's app/installer; never remove database/mock containers or volumes.
-for container in rhdh rhdh-plugins-installer; do
+
+# Re-enter Make after setup so it reads any newly created .env values. The
+# NFS-specific image is passed as RHDH_IMAGE without changing legacy modes.
+make --no-print-directory _overlays _env-files \
+  AAP_MOCK="$AAP_MOCK" \
+  PLUGIN_REPO="$PLUGIN_REPO" \
+  PORTAL_ONLY="${PORTAL_ONLY:-0}" \
+  APME_BASE_URL="${APME_BASE_URL:-http://host.containers.internal:8080}" \
+  RHDH_IMAGE="$RHDH_IMAGE"
+
+cd "$TASK_ROOT/rhdh-local"
+
+nfs_fail() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
+
+nfs_compose_base() {
+  podman compose -f compose.yaml -f compose.portal.yaml "$@"
+}
+
+nfs_compose_profile() {
+  podman compose -f compose.yaml -f compose.portal.yaml -f "../$compose_overlay" "$@"
+}
+
+nfs_show_logs() {
+  local container="$1"
+  echo "Recent logs for $container:"
+  podman logs --tail 80 "$container" 2>&1 || true
+}
+
+nfs_wait_for_health() {
+  local container="$1" timeout="$2" description="$3"
+  local deadline=$((SECONDS + timeout)) status=""
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    status="$(podman inspect --format '{{.State.Health.Status}}' "$container" 2>/dev/null || true)"
+    case "$status" in
+      healthy) return 0 ;;
+      unhealthy)
+        nfs_show_logs "$container"
+        nfs_fail "$description became unhealthy."
+        ;;
+    esac
+    sleep 2
+  done
+  nfs_show_logs "$container"
+  nfs_fail "Timed out waiting for $description to become healthy after ${timeout}s (last status: ${status:-missing})."
+}
+
+nfs_wait_for_apme() {
+  local probe_url="$1" timeout="$2" deadline=$((SECONDS + timeout))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    if curl -fsS --connect-timeout 2 --max-time 3 "${probe_url%/}/docs" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 3
+  done
+  podman pod ps || true
+  nfs_fail "APME Gateway did not become ready at $probe_url within ${timeout}s."
+}
+
+nfs_ensure_apme() {
+  [ "$with_apme" = 1 ] || {
+    echo "Selected plugins do not require APME."
+    return
+  }
+
+  local configured_url="${APME_BASE_URL:-http://host.containers.internal:8080}"
+  local probe_url="" local_apme=0
+  configured_url="${configured_url%/}"
+  case "$configured_url" in
+    http://host.containers.internal:8080|http://localhost:8080|http://127.0.0.1:8080|http://gateway:8080|"")
+      local_apme=1
+      probe_url=http://localhost:8080
+      ;;
+    *)
+      probe_url="$configured_url"
+      ;;
+  esac
+
+  if [ "$configured_url" = http://gateway:8080 ] && [ -z "${APME_NETWORK:-}" ]; then
+    nfs_fail "APME_BASE_URL=http://gateway:8080 requires APME_NETWORK to attach RHDH to the local APME network."
+  fi
+
+  if [ "$local_apme" = 1 ]; then
+    if ! curl -fsS --connect-timeout 2 --max-time 3 "${probe_url%/}/docs" >/dev/null 2>&1 || \
+      [ "${FRESH:-0}" = 1 ]; then
+      echo "Starting local APME using the existing make apme workflow…"
+      make --no-print-directory apme APME_REPO="$APME_REPO" PORTAL_ONLY=0
+    else
+      echo "Local APME Gateway is already reachable at $probe_url."
+    fi
+    nfs_wait_for_apme "$probe_url" "${NFS_APME_TIMEOUT_SECONDS:-300}"
+  elif ! curl -fsS --connect-timeout 3 --max-time 5 "${probe_url%/}/docs" >/dev/null 2>&1; then
+    nfs_fail "Configured remote APME endpoint is not reachable at $probe_url."
+  else
+    echo "Configured remote APME endpoint is reachable at $probe_url."
+  fi
+
+  if [ -n "${APME_NETWORK:-}" ] && ! podman network exists "$APME_NETWORK"; then
+    nfs_fail "APME_NETWORK '$APME_NETWORK' does not exist. Start APME and use its Podman network name."
+  fi
+}
+
+nfs_wait_for_installer() {
+  local timeout="${NFS_INSTALL_TIMEOUT_SECONDS:-900}"
+  local deadline=$((SECONDS + timeout)) state="" exit_code=""
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    if ! podman container exists rhdh-plugins-installer; then
+      nfs_fail "Plugin installer container disappeared before reporting an exit status."
+    fi
+    state="$(podman inspect --format '{{.State.Status}}' rhdh-plugins-installer)"
+    if [ "$state" = exited ] || [ "$state" = stopped ]; then
+      exit_code="$(podman inspect --format '{{.State.ExitCode}}' rhdh-plugins-installer)"
+      if [ "$exit_code" != 0 ]; then
+        nfs_show_logs rhdh-plugins-installer
+        nfs_fail "Plugin installation failed with exit code $exit_code."
+      fi
+      return 0
+    fi
+    sleep 2
+  done
+  nfs_show_logs rhdh-plugins-installer
+  nfs_fail "Plugin installation did not finish within ${timeout}s (state: ${state:-unknown})."
+}
+
+nfs_wait_for_rhdh() {
+  local timeout="${NFS_RHDH_TIMEOUT_SECONDS:-900}"
+  local deadline=$((SECONDS + timeout))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    if curl -fsS --connect-timeout 2 --max-time 5 http://localhost:7007/healthcheck >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 3
+  done
+  nfs_show_logs rhdh
+  nfs_fail "RHDH did not return a healthy response from /healthcheck within ${timeout}s."
+}
+
+# Refuse to manage fixed-name containers owned by another checkout.
+owned_containers="db rhdh rhdh-plugins-installer"
+if [ "$AAP_MOCK" = 1 ]; then owned_containers="$owned_containers aap-mock"; fi
+for container in $owned_containers; do
   if podman container exists "$container"; then
     container_directory="$(podman inspect "$container" --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}')"
-    test "$container_directory" = "$TASK_ROOT/rhdh-local" || {
-      echo "Refusing to replace $container owned by $container_directory" >&2
-      exit 1
-    }
+    test "$container_directory" = "$TASK_ROOT/rhdh-local" || \
+      nfs_fail "Refusing to manage $container owned by $container_directory."
   fi
 done
+
+if ! podman image exists "$RHDH_IMAGE"; then
+  echo "Pulling RHDH image $RHDH_IMAGE…"
+  podman pull "$RHDH_IMAGE" || {
+    echo "If this registry requires authentication, run podman login for its host and rerun make nfs-dev." >&2
+    exit 1
+  }
+fi
+
 for container in rhdh rhdh-plugins-installer; do
-  if podman container exists "$container"; then
-    podman rm --force "$container"
-  fi
+  if podman container exists "$container"; then podman rm --force "$container"; fi
 done
-podman compose -f compose.yaml -f compose.portal.yaml -f "../$compose_overlay" up -d --no-recreate db
-# The mock is stateless and must pick up changed OAuth settings. Do not let
-# Compose's dependency traversal recreate the persistent database container.
-set -- install-dynamic-plugins
-if [ "$AAP_MOCK" = 1 ]; then set -- aap-mock "$@"; fi
-podman compose -f compose.yaml -f compose.portal.yaml -f "../$compose_overlay" up -d --no-deps "$@"
-installer_status="$(podman wait rhdh-plugins-installer)"
-test "$installer_status" = 0 || { echo "Plugin installer failed with exit $installer_status"; exit 1; }
+
+# Start the database and mock before APME. The NFS overlay may reference an
+# external Podman network created by the local APME pod.
+nfs_compose_base up -d db
+nfs_wait_for_health db "${NFS_DB_TIMEOUT_SECONDS:-90}" "Portal database"
+if [ "$AAP_MOCK" = 1 ]; then
+  nfs_compose_base up -d --no-deps aap-mock
+  nfs_wait_for_health aap-mock "${NFS_AAP_TIMEOUT_SECONDS:-90}" "mock AAP"
+fi
+nfs_ensure_apme
+
+if [ "$AAP_MOCK" = 1 ]; then
+  nfs_compose_profile up -d --no-deps aap-mock
+  nfs_wait_for_health aap-mock "${NFS_AAP_TIMEOUT_SECONDS:-90}" "mock AAP"
+fi
+nfs_compose_profile up -d --no-deps install-dynamic-plugins
+nfs_wait_for_installer
+
 node "$TASK_ROOT/scripts/refresh-nfs-cache.mjs"
-# Prerequisites were started above and the installer already exited successfully.
-# Dependency traversal here would run it again and overwrite refreshed metadata.
-podman compose -f compose.yaml -f compose.portal.yaml -f "../$compose_overlay" up -d --no-deps --no-recreate rhdh
+nfs_compose_profile up -d --no-deps --no-recreate rhdh
+nfs_wait_for_rhdh
+
+echo
+echo "Portal is ready: http://localhost:7007"
+if [ "$AAP_MOCK" = 1 ]; then
+  echo "Mock AAP is ready: http://localhost:8099"
+  echo "Mock sign-in defaults: user / password (override with AAP_MOCK_USERNAME and AAP_MOCK_PASSWORD in .env)."
+fi
