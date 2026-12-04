@@ -1,28 +1,28 @@
 # Deployment Modes
 
-There are two Compose workflows and one native RHDH 2.1 workflow. APME runs in
+There are two Compose workflows and one RHDH 2.1 workflow. APME runs in
 its own Podman pod; it is not bundled in the Portal compose stack.
 
-## Native RHDH 2.1 development
+## RHDH 2.1 development
 
-Run the setup wizard and start the native Portal composition with:
+Run the setup wizard and start the RHDH 2.1 Portal composition with:
 
 ```bash
-make nfs-dev
+make dev-rhdh21
 ```
 
 On first run, the wizard creates `.env` if needed, asks for missing source
 checkout paths, can clone a checkout into a missing destination, initializes
 the RHDH submodule, and offers dependency setup. It does not switch existing
 checkouts to another branch. The command exports the selected plugins, generates
-native configuration, checks parity, starts the selected services, and waits
+RHDH 2.1 configuration, checks parity, starts the selected services, and waits
 for RHDH health.
 
 The default is the `full` profile with mock AAP. It includes APME plugins and
 starts the local APME Gateway when the configured local endpoint is unavailable.
 The available profiles are:
 
-| Setting | Native profile | Includes |
+| Setting | RHDH 2.1 profile | Includes |
 |---|---|---|
 | default or `PORTAL_PROFILE=full` | `full` | Portal, Scaffolder, content management, and APME |
 | `PORTAL_PROFILE=scaffolder` | `scaffolder` | Portal and Scaffolder; no APME |
@@ -32,13 +32,13 @@ The available profiles are:
 For example, start the scaffolder profile without APME:
 
 ```bash
-PORTAL_ONLY=1 make nfs-dev
+PORTAL_ONLY=1 make dev-rhdh21
 ```
 
 Use `AAP_MOCK=0` and your existing AAP credentials in `.env` to connect to
-real AAP. See the [native development guide](portal-plugin-sdk-development.md)
+real AAP. See the [RHDH 2.1 development guide](portal-plugin-sdk-development.md)
 for setup details, profile behavior, real-AAP configuration, and troubleshooting.
-Run `make check-nfs-parity` to validate the selected native configuration.
+Run `make check-nfs-parity` to validate the selected RHDH 2.1 configuration.
 
 ## Compose development workflows
 
@@ -70,7 +70,7 @@ make apme-down  # cd APME_REPO && tox -e down
 
 This requires a local [apme](https://github.com/ansible/apme) checkout and
 `tox` (`uv tool install tox --with tox-uv`). Abbenay / AI provider keys go in
-`APME_REPO/containers/abbenay/.env`. The native wizard can guide the local
+`APME_REPO/containers/abbenay/.env`. The RHDH 2.1 wizard can guide the local
 checkout and dependency setup when its selected profile needs APME.
 
 ### Upgrading from the old bundled Compose APME stack
@@ -108,5 +108,5 @@ Portal-core plugins:
 - `scaffolder-backend-module-backstage-rhaap`
 
 Otherwise all Compose plugins, including APME, are included and point at
-`APME_BASE_URL`. Override with `PLUGINS="..."` when needed. Native profile
+`APME_BASE_URL`. Override with `PLUGINS="..."` when needed. RHDH 2.1 profile
 selection is controlled separately with `PORTAL_PROFILE`.

@@ -11,7 +11,7 @@ Common issues and solutions when running Automation Portal Local.
 **Fix:**
 1. Ensure `AAP_PUBLIC_URL` is set in `.env` (not just `AAP_HOST_URL`)
 2. `AAP_PUBLIC_URL` must be the AAP URL reachable from your browser
-3. Restart with the same workflow you use: `make nfs-dev` for native RHDH,
+3. Restart with the same workflow you use: `make dev-rhdh21` for RHDH 2.1,
    `make stop && make start SKIP_BUILD=1` for tarball mode, or `make dev`
    for the Compose source loop.
 
@@ -23,12 +23,12 @@ podman exec rhdh env | grep AAP_PUBLIC
 ### "Skipping rhaap auth provider, Missing required config"
 
 **Cause:** The RHDH container started before the `.env` change was picked up.
-Compose-based modes reuse the environment loaded during setup; the native mode
-regenerates its configuration when you rerun `make nfs-dev`.
+Compose-based modes reuse the environment loaded during setup; the RHDH 2.1 mode
+regenerates its configuration when you rerun `make dev-rhdh21`.
 
 **Fix:** Full restart (not just `restart`):
 ```bash
-make nfs-dev                 # native RHDH
+make dev-rhdh21                 # RHDH 2.1
 # or, for tarball mode:
 make stop && make start SKIP_BUILD=1
 # or, for the Compose source loop:
@@ -68,10 +68,10 @@ removing the Portal database volume.
 
 **Cause:** The `.env` file was not read by Compose. The Make targets copy
 `.env` values to `rhdh-local/.env` during setup; running Compose directly
-bypasses this. `make nfs-dev` also creates `.env` from `.env.example` on
+bypasses this. `make dev-rhdh21` also creates `.env` from `.env.example` on
 first run.
 
-**Fix:** Start Portal with `make nfs-dev`, `make start`, or `make dev`, not
+**Fix:** Start Portal with `make dev-rhdh21`, `make start`, or `make dev`, not
 raw `podman compose up`.
 
 ### Scan stuck ~16% / galaxy-proxy 502 on `/wheels/...`
@@ -80,7 +80,7 @@ raw `podman compose up`.
 
 **Cause:** `AAP_HOST_URL` points at `http://aap-mock:8099` (compose DNS). The **host APME pod** started by `make apme` is outside that network and cannot resolve `aap-mock`, so wheel builds return 502.
 
-**Fix:** Set `AAP_HOST_URL` to a URL reachable from both RHDH and the APME pod (see `.env.example`, typically `http://host.containers.internal:8099` on Linux Podman with `host-gateway`). Rerun the Portal startup command to refresh its generated environment and configuration (`make nfs-dev` for native RHDH or `make dev` for the Compose source loop), restart RHDH if needed, and re-run the scan. Progress may sit around ~16% while collections download (minutes); that is not always a failure.
+**Fix:** Set `AAP_HOST_URL` to a URL reachable from both RHDH and the APME pod (see `.env.example`, typically `http://host.containers.internal:8099` on Linux Podman with `host-gateway`). Rerun the Portal startup command to refresh its generated environment and configuration (`make dev-rhdh21` for RHDH 2.1 or `make dev` for the Compose source loop), restart RHDH if needed, and re-run the scan. Progress may sit around ~16% while collections download (minutes); that is not always a failure.
 
 ### galaxy-proxy loops on `501 Not Implemented` for `/api/v3/.../versions/`
 
@@ -134,8 +134,8 @@ unqualified-search-registries = ["docker.io"]
 ls local-plugins/portal/*.tgz
 ```
 
-This check applies to the `make start` tarball workflow; `make nfs-dev`
-exports native packages instead.
+This check applies to the `make start` tarball workflow; `make dev-rhdh21`
+exports RHDH 2.1 plugin packages instead.
 
 Expected files (4 for portal-only):
 - `ansible-backstage-plugin-auth-backend-module-rhaap-provider-dynamic-*.tgz`
@@ -166,7 +166,7 @@ make apme          # cd APME_REPO && tox -e up
 ```
 
 `make dev` / `make start` start APME when the Gateway does not respond.
-`make nfs-dev` starts it when the selected native profile includes APME and
+`make dev-rhdh21` starts it when the selected RHDH 2.1 profile includes APME and
 uses the local Gateway endpoint. Abbenay / AI keys live in
 `APME_REPO/containers/abbenay/.env`, not in this repo.
 
@@ -198,5 +198,5 @@ sudo firewall-cmd --reload
 
 For portal-only mode, both APME plugins should be `disabled: true` in both overlays.
 
-Native RHDH has a separate profile-aware parity check. Run `make check-nfs-parity`
-to validate the selected native workspace or packed configuration.
+RHDH 2.1 has a separate profile-aware parity check. Run `make check-nfs-parity`
+to validate the selected workspace or packed configuration.

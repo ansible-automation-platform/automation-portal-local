@@ -253,12 +253,12 @@ if ! podman image exists "$RHDH_IMAGE"; then
     echo "This image has no native ARM64 variant; retrying linux/amd64 with Podman emulation…"
     if ! podman pull --platform linux/amd64 "$RHDH_IMAGE"; then
       rm -f "$pull_log"
-      echo "If this registry requires authentication, run podman login for its host and rerun make nfs-dev." >&2
+      echo "If this registry requires authentication, run podman login for its host and rerun make dev-rhdh21." >&2
       exit 1
     fi
   else
     rm -f "$pull_log"
-    echo "If this registry requires authentication, run podman login for its host and rerun make nfs-dev." >&2
+    echo "If this registry requires authentication, run podman login for its host and rerun make dev-rhdh21." >&2
     exit 1
   fi
   rm -f "$pull_log"

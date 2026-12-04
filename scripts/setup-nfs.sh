@@ -12,7 +12,7 @@ nfs_setup_error() {
 nfs_setup_prompt() {
   local label="$1" default="$2" answer=""
   if [ ! -t 0 ]; then
-    nfs_setup_error "Interactive setup is required for $label. Set it in .env or pass it to make nfs-dev."
+    nfs_setup_error "Interactive setup is required for $label. Set it in .env or pass it to make dev-rhdh21."
     return 1
   fi
   read -r -p "$label [$default]: " answer
@@ -97,7 +97,7 @@ nfs_setup_detect_repo() {
       nfs_setup_error "No clone URL is configured for $label."
     fi
     if [ ! -t 0 ]; then
-      nfs_setup_error "No $label checkout exists at $answer. Clone it there, then rerun make nfs-dev."
+      nfs_setup_error "No $label checkout exists at $answer. Clone it there, then rerun make dev-rhdh21."
     fi
     read -r -p "Clone $label from $clone_url into $answer? [y/N] " NFS_SETUP_CLONE_REPO
     case "$NFS_SETUP_CLONE_REPO" in
@@ -105,7 +105,7 @@ nfs_setup_detect_repo() {
         mkdir -p "$(dirname "$answer")"
         git clone "$clone_url" "$answer" || return 1
         ;;
-      *) nfs_setup_error "Clone $label into $answer, then rerun make nfs-dev." ;;
+      *) nfs_setup_error "Clone $label into $answer, then rerun make dev-rhdh21." ;;
     esac
   fi
   if ! nfs_setup_valid_env_path "$answer"; then
@@ -160,13 +160,13 @@ if [ "$(uname -s)" = Darwin ]; then
   fi
   if [ "$NFS_SETUP_NEEDS_BREW" = 1 ]; then
     command -v brew >/dev/null 2>&1 || \
-      nfs_setup_error "Homebrew is required for guided macOS dependency installation. Install it, then rerun make nfs-dev."
+      nfs_setup_error "Homebrew is required for guided macOS dependency installation. Install it, then rerun make dev-rhdh21."
     NFS_SETUP_NODE_BIN="$(brew --prefix node@22 2>/dev/null || true)/bin"
     if [ -x "$NFS_SETUP_NODE_BIN/node" ]; then
       PATH="$NFS_SETUP_NODE_BIN:$PATH"
       export PATH
     fi
-    echo "The NFS toolchain needs Podman, Node 22, and Podman Compose."
+    echo "The RHDH 2.1 setup needs Podman, Node 22, and Podman Compose."
     if [ -t 0 ]; then
       read -r -p "Install them with Homebrew now? [y/N] " NFS_SETUP_INSTALL_TOOLS
     else
@@ -179,14 +179,14 @@ if [ "$(uname -s)" = Darwin ]; then
         PATH="$NFS_SETUP_NODE_BIN:$PATH"
         export PATH
         ;;
-      *) nfs_setup_error "Install the dependencies with 'brew install node@22 podman podman-compose', then rerun make nfs-dev." ;;
+      *) nfs_setup_error "Install the dependencies with 'brew install node@22 podman podman-compose', then rerun make dev-rhdh21." ;;
     esac
   fi
 fi
 
 for NFS_SETUP_COMMAND in git node corepack; do
   command -v "$NFS_SETUP_COMMAND" >/dev/null 2>&1 || \
-    nfs_setup_error "Required command '$NFS_SETUP_COMMAND' is missing. Install it and rerun make nfs-dev."
+    nfs_setup_error "Required command '$NFS_SETUP_COMMAND' is missing. Install it and rerun make dev-rhdh21."
 done
 
 NFS_SETUP_NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
@@ -195,7 +195,7 @@ NFS_SETUP_NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 
 if [ "${SKIP_EXPORT:-0}" != 1 ]; then
   NFS_SETUP_YARN_VERSION="$(cd "$PLUGIN_REPO" && corepack yarn --version)" || \
-    nfs_setup_error "Corepack could not select Yarn in $PLUGIN_REPO. Check its packageManager setting and rerun make nfs-dev."
+    nfs_setup_error "Corepack could not select Yarn in $PLUGIN_REPO. Check its packageManager setting and rerun make dev-rhdh21."
   case "$NFS_SETUP_YARN_VERSION" in
     4.*) ;;
     *) nfs_setup_error "Yarn 4 is required by the plugin checkout; found $NFS_SETUP_YARN_VERSION." ;;
@@ -224,10 +224,10 @@ fi
 if [ "$NFS_SETUP_PREPARE_ONLY" != 1 ]; then
   for NFS_SETUP_COMMAND in curl podman; do
     command -v "$NFS_SETUP_COMMAND" >/dev/null 2>&1 || \
-      nfs_setup_error "Required command '$NFS_SETUP_COMMAND' is missing. Install it and rerun make nfs-dev."
+      nfs_setup_error "Required command '$NFS_SETUP_COMMAND' is missing. Install it and rerun make dev-rhdh21."
   done
   podman compose version >/dev/null 2>&1 || \
-    nfs_setup_error "Podman Compose is unavailable. Install podman-compose and rerun make nfs-dev."
+    nfs_setup_error "Podman Compose is unavailable. Install podman-compose and rerun make dev-rhdh21."
 fi
 
 if [ "$NFS_SETUP_PREPARE_ONLY" != 1 ] && [ "$(uname -s)" = Darwin ] && ! podman info >/dev/null 2>&1; then
@@ -236,11 +236,11 @@ if [ "$NFS_SETUP_PREPARE_ONLY" != 1 ] && [ "$(uname -s)" = Darwin ] && ! podman 
     podman machine start
   else
     if [ ! -t 0 ]; then
-      nfs_setup_error "No Podman machine exists. Run 'podman machine init && podman machine start', then rerun make nfs-dev."
+      nfs_setup_error "No Podman machine exists. Run 'podman machine init && podman machine start', then rerun make dev-rhdh21."
     fi
     read -r -p "Initialize and start the local Podman machine? [Y/n] " NFS_SETUP_START_MACHINE
     case "$NFS_SETUP_START_MACHINE" in
-      n|N|no|NO) nfs_setup_error "Start a Podman machine, then rerun make nfs-dev." ;;
+      n|N|no|NO) nfs_setup_error "Start a Podman machine, then rerun make dev-rhdh21." ;;
       *) podman machine init; podman machine start ;;
     esac
   fi
@@ -252,7 +252,7 @@ if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_LOCAL_APME" = 1 ] && \
     if [ "$(uname -s)" = Darwin ] && command -v brew >/dev/null 2>&1 && [ -t 0 ]; then
       read -r -p "Install uv with Homebrew so the local APME tools can be installed? [Y/n] " NFS_SETUP_INSTALL_UV
       case "$NFS_SETUP_INSTALL_UV" in
-        n|N|no|NO) nfs_setup_error "Install uv and tox, or configure a reachable remote APME_BASE_URL, then rerun make nfs-dev." ;;
+        n|N|no|NO) nfs_setup_error "Install uv and tox, or configure a reachable remote APME_BASE_URL, then rerun make dev-rhdh21." ;;
         *) brew install uv ;;
       esac
     else
@@ -262,11 +262,11 @@ if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_LOCAL_APME" = 1 ] && \
   if [ -t 0 ]; then
     read -r -p "Install tox with uv for the local APME stack? [Y/n] " NFS_SETUP_INSTALL_TOX
     case "$NFS_SETUP_INSTALL_TOX" in
-      n|N|no|NO) nfs_setup_error "Install tox with 'uv tool install tox --with tox-uv', then rerun make nfs-dev." ;;
+      n|N|no|NO) nfs_setup_error "Install tox with 'uv tool install tox --with tox-uv', then rerun make dev-rhdh21." ;;
       *) uv tool install tox --with tox-uv; export PATH="$HOME/.local/bin:$PATH" ;;
     esac
   else
-    nfs_setup_error "APME requires tox. Install it with 'uv tool install tox --with tox-uv', then rerun make nfs-dev."
+    nfs_setup_error "APME requires tox. Install it with 'uv tool install tox --with tox-uv', then rerun make dev-rhdh21."
   fi
 fi
 
@@ -281,7 +281,7 @@ if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_LOCAL_APME" = 1 ] && \
         NFS_SETUP_INSTALL_GETTEXT=n
       fi
       case "$NFS_SETUP_INSTALL_GETTEXT" in
-        n|N|no|NO) nfs_setup_error "Install GNU gettext with 'brew install gettext', then rerun make nfs-dev." ;;
+        n|N|no|NO) nfs_setup_error "Install GNU gettext with 'brew install gettext', then rerun make dev-rhdh21." ;;
         *) brew install gettext ;;
       esac
       NFS_SETUP_GETTEXT_PREFIX="$(brew --prefix gettext)"
@@ -289,7 +289,7 @@ if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_LOCAL_APME" = 1 ] && \
     PATH="$NFS_SETUP_GETTEXT_PREFIX/bin:$PATH"
     export PATH
   else
-    nfs_setup_error "APME requires envsubst from GNU gettext. Install gettext with your system package manager, then rerun make nfs-dev."
+    nfs_setup_error "APME requires envsubst from GNU gettext. Install gettext with your system package manager, then rerun make dev-rhdh21."
   fi
   command -v envsubst >/dev/null 2>&1 || \
     nfs_setup_error "GNU gettext installed, but envsubst is still unavailable. Check that the gettext bin directory is on PATH."
@@ -302,10 +302,10 @@ if [ "${SKIP_EXPORT:-0}" != 1 ] && [ ! -d "$PLUGIN_REPO/node_modules" ] && [ ! -
   if [ -t 0 ]; then
     read -r -p "Install plugin workspace dependencies with Corepack/Yarn? [Y/n] " NFS_SETUP_INSTALL_YARN
     case "$NFS_SETUP_INSTALL_YARN" in
-      n|N|no|NO) nfs_setup_error "Run 'corepack yarn install --immutable' in PLUGIN_REPO, then rerun make nfs-dev." ;;
+      n|N|no|NO) nfs_setup_error "Run 'corepack yarn install --immutable' in PLUGIN_REPO, then rerun make dev-rhdh21." ;;
       *) (cd "$PLUGIN_REPO" && corepack yarn install --immutable) ;;
     esac
   else
-    nfs_setup_error "Plugin dependencies are missing. Run 'corepack yarn install --immutable' in $PLUGIN_REPO, then rerun make nfs-dev."
+    nfs_setup_error "Plugin dependencies are missing. Run 'corepack yarn install --immutable' in $PLUGIN_REPO, then rerun make dev-rhdh21."
   fi
 fi
