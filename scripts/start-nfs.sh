@@ -207,7 +207,7 @@ for container in $owned_containers; do
 done
 
 if ! podman image exists "$RHDH_IMAGE"; then
-  echo "Pulling RHDH image $RHDH_IMAGE…"
+  echo "Pulling RHDH image ${RHDH_IMAGE}…"
   podman pull "$RHDH_IMAGE" || {
     echo "If this registry requires authentication, run podman login for its host and rerun make nfs-dev." >&2
     exit 1

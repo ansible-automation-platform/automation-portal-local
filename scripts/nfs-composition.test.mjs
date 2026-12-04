@@ -807,6 +807,7 @@ const fs = require('node:fs');
 const args = process.argv.slice(2);
 if (process.env.COMPOSE_PROFILES !== process.env.TEST_EXPECTED_PROFILES) process.exit(2);
 fs.appendFileSync(process.env.TEST_CALLS, JSON.stringify(args) + '\\n');
+if (args[0] === 'image' && args[1] === 'exists' && process.env.TEST_IMAGE_MISSING === '1') process.exit(1);
 if (args[0] === 'inspect') {
   const format = args[args.indexOf('--format') + 1] || '';
   if (format.includes('.State.Health.Status')) console.log('healthy');
@@ -825,6 +826,7 @@ if (args[0] === 'inspect') {
       TEST_EXPORT_CALLS: path.join(temporary, "export-calls.jsonl"),
       TEST_YARN_SHIM: path.join(bin, "yarn"),
       TEST_OWNER: path.join(temporary, "rhdh-local"),
+      TEST_IMAGE_MISSING: "1",
       COMPOSE_PROFILES: mockAap ? "mock" : "",
       SKIP_EXPORT: "1",
       EXPORT_PLUGINS: "",
@@ -840,6 +842,7 @@ if (args[0] === 'inspect') {
       });
     const started = start();
     assert.equal(started.status, 0, `${started.stdout}\n${started.stderr}`);
+    assert.match(started.stdout, /Pulling RHDH image/);
     const startupSteps = fs.readFileSync(startupOrder, "utf8").trim().split("\n");
     const submoduleInit = startupSteps.findIndex(
       (step) => step.startsWith("make ") && step.includes("_submodule")
