@@ -6,15 +6,22 @@ import {
   resolveProfile,
   deploymentPlugins,
   profilePaths,
-  platformEntries,
+  platformEntriesFor,
   usesAapMock,
+  requiresApme,
   verifyPluginRef,
 } from "./nfs-composition.mjs";
+import {
+  configureMockAap,
+  configureNfsNavigation,
+  mockAapServiceEnvironment,
+} from "./nfs-config.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = process.env.PLUGIN_REPO;
 const packedMode = process.env.NFS_PACKAGE_MODE === "packed";
 const mockAap = usesAapMock();
+const platformEntries = platformEntriesFor();
 if (!repo || !fs.existsSync(path.join(repo, "workspaces")))
   throw new Error(
     "PLUGIN_REPO must point to the development workspace checkout"
@@ -25,9 +32,7 @@ export const profile = resolveProfile();
 export const plugins = deploymentPlugins();
 const source = verifyPluginRef();
 const paths = profilePaths(profile, packedMode);
-const withApme = plugins.some(
-  ([workspace, name]) => workspace === "apme" && name === "backstage-apme"
-);
+const withApme = requiresApme(plugins);
 const apmeNetwork = withApme ? process.env.APME_NETWORK : undefined;
 const dump = (value) => yaml.dump(value, { lineWidth: -1, noRefs: true });
 const save = (relative, value) =>
@@ -38,36 +43,39 @@ const config = yaml.load(
 // RHDH 2.1 discovers frontend features, not legacy routes/mountPoints/API factories.
 delete config.dynamicPlugins;
 delete config.auth.signInPage;
+const configuredApmeBaseUrl =
+  process.env.APME_BASE_URL ||
+  config.ansible.apme?.baseUrl ||
+  "http://host.containers.internal:8080";
+const normalizedApmeBaseUrl = configuredApmeBaseUrl.replace(/\/+$/, "");
+// Loopback resolves inside the RHDH container, not on the host running APME.
+const apmeBaseUrlForRhdh = [
+  "http://localhost:8080",
+  "http://127.0.0.1:8080",
+].includes(normalizedApmeBaseUrl)
+  ? "http://host.containers.internal:8080"
+  : configuredApmeBaseUrl;
 config.ansible.apme = {
   ...config.ansible.apme,
   enabled: withApme,
-  baseUrl:
-    process.env.APME_BASE_URL ||
-    config.ansible.apme?.baseUrl ||
-    "http://host.containers.internal:8080",
+  baseUrl: apmeBaseUrlForRhdh,
 };
 if (mockAap) {
-  config.ansible.rhaap.baseUrl = "http://aap-mock:8099";
-  config.ansible.rhaap.token = "local-mock-token";
-  for (const environment of ["development", "production"]) {
-    Object.assign(config.auth.providers.rhaap[environment], {
-      host: "http://localhost:8099",
-      tokenHost: "http://aap-mock:8099",
-      clientId: "portal-local-mock",
-      clientSecret: "portal-local-mock-secret",
-    });
-  }
+  configureMockAap(config);
   config.catalog.providers.rhaap.development.orgs = ["Default"];
   config.catalog.providers.rhaap.development.multiOrgEnabled = false;
 } else {
   // Keep real credentials as environment references and retain organization policy.
+  // Null masks the Guest provider inherited from rhdh-local's base config.
+  config.auth.providers.guest = null;
   for (const provider of Object.values(config.auth.providers.rhaap)) {
     provider.tokenHost ??= "${AAP_HOST_URL}";
   }
 }
 config.app.extensions = [
-  { "sign-in-page:app": false },
-  { "sign-in-page:app/rhaap": true },
+  // Mock mode uses Guest for a local Backstage identity; real AAP keeps its sign-in page.
+  { "sign-in-page:app": mockAap },
+  { "sign-in-page:app/rhaap": !mockAap },
   { "nav-content:app/sidebar": false },
   { "nav-content:app/portal": true },
   { "sub-page:automation-content/images": true },
@@ -89,41 +97,7 @@ config.portal = {
   },
 };
 // Filter navigation only: preserve platform APIs and direct compatibility routes.
-config.portal.navigation = {
-  ...config.portal.navigation,
-  topOffset: 0,
-  items: [
-    { id: "ansible", page: "page:ansible", title: "Ansible" },
-    { id: "templates", path: "/create", title: "Self-service" },
-    {
-      id: "execution-environments",
-      page: "page:automation-content/ee",
-      title: "Execution Environments",
-    },
-    {
-      id: "collections",
-      page: "page:automation-content/collections",
-      title: "Collections",
-    },
-    {
-      id: "repositories",
-      page: "page:automation-content/repositories",
-      title: "Git repositories",
-    },
-    {
-      id: "administration",
-      title: "Administration",
-      placement: "bottom",
-      children: [{ id: "rbac", path: "/rbac", title: "RBAC" }],
-    },
-    {
-      id: "settings",
-      path: "/settings",
-      title: "Settings",
-      placement: "bottom",
-    },
-  ],
-};
+configureNfsNavigation(config);
 // EE lifecycle operations must use the owner of the split catalog provider.
 config.ansible.ee = {
   ...config.ansible.ee,
@@ -164,12 +138,7 @@ const services = {
   ...(mockAap
     ? {
         "aap-mock": {
-          environment: {
-            AAP_PUBLIC_URL: "http://localhost:8099",
-            AAP_TOKEN: "local-mock-token",
-            OAUTH_CLIENT_ID: "portal-local-mock",
-            OAUTH_CLIENT_SECRET: "portal-local-mock-secret",
-          },
+          environment: mockAapServiceEnvironment(),
         },
       }
     : {}),
@@ -193,7 +162,22 @@ const services = {
       ...(mockAap ? { "aap-mock": { condition: "service_healthy" } } : {}),
     },
     networks: ["default", ...(apmeNetwork ? ["apme"] : [])],
-    environment: { NODE_TLS_REJECT_UNAUTHORIZED: "1" },
+    environment: {
+      NODE_TLS_REJECT_UNAUTHORIZED: "1",
+      AAP_PUBLIC_URL: mockAap
+        ? "${AAP_PUBLIC_URL:-http://localhost:8099}"
+        : "${AAP_PUBLIC_URL}",
+      AAP_HOST_URL: mockAap
+        ? "${AAP_HOST_URL:-http://host.containers.internal:8099}"
+        : "${AAP_HOST_URL}",
+      AAP_TOKEN: mockAap ? "${AAP_TOKEN:-local-mock-token}" : "${AAP_TOKEN}",
+      OAUTH_CLIENT_ID: mockAap
+        ? "${OAUTH_CLIENT_ID:-portal-local-mock}"
+        : "${OAUTH_CLIENT_ID}",
+      OAUTH_CLIENT_SECRET: mockAap
+        ? "${OAUTH_CLIENT_SECRET:-portal-local-mock-secret}"
+        : "${OAUTH_CLIENT_SECRET}",
+    },
     volumes: [
       `${installed}:/opt/app-root/src/dynamic-plugins-root:z`,
       `../${paths.config}:/opt/app-root/src/configs/app-config/app-config.local.yaml:ro,z`,

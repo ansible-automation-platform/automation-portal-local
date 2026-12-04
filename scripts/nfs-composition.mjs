@@ -46,6 +46,10 @@ export function additionalPluginNames(env = process.env) {
   return names.sort();
 }
 
+export function requiresApme(plugins) {
+  return plugins.some(([workspace]) => workspace === "apme");
+}
+
 export function selectPlugins(
   profile,
   extras = [],
@@ -183,13 +187,23 @@ export function deploymentPlugins(env = process.env) {
   );
 }
 
-export const platformEntries = [
-  {
-    package:
-      "oci://quay.io/rhdh/backstage-community-plugin-rbac@sha256:550067cea6abbb221deb3e1d14d8ef20fdc220c4607f7e038949ed89b20924ae",
-    disabled: false,
-  },
-];
+export const guestAuthProviderPackage =
+  "oci://quay.io/rhdh/backstage-plugin-auth-backend-module-guest-provider@sha256:e83465115289476038b1c06866ded4e69aba8debb68b5197472dd6eff447a00b";
+
+const rbacPlatformEntry = {
+  package:
+    "oci://quay.io/rhdh/backstage-community-plugin-rbac@sha256:550067cea6abbb221deb3e1d14d8ef20fdc220c4607f7e038949ed89b20924ae",
+  disabled: false,
+};
+
+export function platformEntriesFor(env = process.env) {
+  return [
+    rbacPlatformEntry,
+    ...(usesAapMock(env)
+      ? [{ package: guestAuthProviderPackage, disabled: false }]
+      : []),
+  ];
+}
 
 export function profilePaths(profile, packed = false, env = process.env) {
   const extras = additionalPluginNames(env);
