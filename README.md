@@ -52,11 +52,11 @@ volumes, including the Portal database.
 
 For the native RHDH 2.1 development environment, start with one command:
 
-~~~bash
+```bash
 git clone --recurse-submodules <repo-url>
 cd automation-portal-local
 make nfs-dev
-~~~
+```
 
 On first run, the setup wizard creates `.env`, helps select or clone the plugin
 checkout (and APME checkout for profiles that need it), and offers dependency

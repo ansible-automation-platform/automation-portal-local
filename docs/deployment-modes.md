@@ -7,9 +7,9 @@ its own Podman pod; it is not bundled in the Portal compose stack.
 
 Run the setup wizard and start the native Portal composition with:
 
-~~~bash
+```bash
 make nfs-dev
-~~~
+```
 
 On first run, the wizard creates `.env` if needed, asks for missing source
 checkout paths, can clone a checkout into a missing destination, initializes
@@ -31,9 +31,9 @@ The available profiles are:
 
 For example, start the scaffolder profile without APME:
 
-~~~bash
+```bash
 PORTAL_ONLY=1 make nfs-dev
-~~~
+```
 
 Use `AAP_MOCK=0` and your existing AAP credentials in `.env` to connect to
 real AAP. See the [native development guide](portal-plugin-sdk-development.md)
@@ -63,10 +63,10 @@ The [Customer Guide](customer-guide.md) describes customer and EAP use.
 
 Start or stop the local APME pod manually when needed:
 
-~~~bash
+```bash
 make apme       # cd APME_REPO && tox -e up
 make apme-down  # cd APME_REPO && tox -e down
-~~~
+```
 
 This requires a local [apme](https://github.com/ansible/apme) checkout and
 `tox` (`uv tool install tox --with tox-uv`). Abbenay / AI provider keys go in
@@ -94,9 +94,9 @@ These settings apply to `make dev` and `make start`:
 The Compose Make targets resolve profiles and export them as
 `COMPOSE_PROFILES`. Inspect running services with:
 
-~~~bash
+```bash
 make status
-~~~
+```
 
 When `PORTAL_ONLY=1`, the default `PLUGINS` list excludes APME plugins
 (`backstage-apme`, `catalog-backend-module-apme`). It includes the four
