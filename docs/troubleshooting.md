@@ -11,7 +11,9 @@ Common issues and solutions when running Automation Portal Local.
 **Fix:**
 1. Ensure `AAP_PUBLIC_URL` is set in `.env` (not just `AAP_HOST_URL`)
 2. `AAP_PUBLIC_URL` must be the AAP URL reachable from your browser
-3. Restart with `make stop && make start SKIP_BUILD=1`
+3. Restart with the same workflow you use: `make nfs-dev` for native RHDH,
+   `make stop && make start SKIP_BUILD=1` for tarball mode, or `make dev`
+   for the Compose source loop.
 
 **Verify:** Check if the variable reached the container:
 ```bash
@@ -20,12 +22,17 @@ podman exec rhdh env | grep AAP_PUBLIC
 
 ### "Skipping rhaap auth provider, Missing required config"
 
-**Cause:** The RHDH container started before the `.env` change was picked up. Compose caches environment from the first `up`.
+**Cause:** The RHDH container started before the `.env` change was picked up.
+Compose-based modes reuse the environment loaded during setup; the native mode
+regenerates its configuration when you rerun `make nfs-dev`.
 
 **Fix:** Full restart (not just `restart`):
 ```bash
-make stop
-make start SKIP_BUILD=1
+make nfs-dev                 # native RHDH
+# or, for tarball mode:
+make stop && make start SKIP_BUILD=1
+# or, for the Compose source loop:
+make dev
 ```
 
 ### OAuth redirect fails or loops
@@ -54,13 +61,18 @@ podman compose -f compose.yaml -f compose.portal.yaml -f compose.portal.dev.yaml
 podman compose -f compose.yaml -f compose.portal.yaml -f compose.portal.dev.yaml \
   -f compose.apme.dev.yaml up -d rhdh
 ```
-Or `make clean && make dev DEV_PROMPT=0` for a full restart.
+Or rerun `make dev DEV_PROMPT=0` to recreate the Compose services without
+removing the Portal database volume.
 
 ### aap-mock container starts even with AAP_MOCK=0
 
-**Cause:** The `.env` file was not read by compose. The `make start` target copies `.env` values to `rhdh-local/.env` during setup — running compose directly bypasses this.
+**Cause:** The `.env` file was not read by Compose. The Make targets copy
+`.env` values to `rhdh-local/.env` during setup; running Compose directly
+bypasses this. `make nfs-dev` also creates `.env` from `.env.example` on
+first run.
 
-**Fix:** Always use `make start` or `make dev`, not raw `podman compose up`.
+**Fix:** Start Portal with `make nfs-dev`, `make start`, or `make dev`, not
+raw `podman compose up`.
 
 ### Scan stuck ~16% / galaxy-proxy 502 on `/wheels/...`
 
@@ -68,7 +80,7 @@ Or `make clean && make dev DEV_PROMPT=0` for a full restart.
 
 **Cause:** `AAP_HOST_URL` points at `http://aap-mock:8099` (compose DNS). The **host APME pod** started by `make apme` is outside that network and cannot resolve `aap-mock`, so wheel builds return 502.
 
-**Fix:** Set `AAP_HOST_URL` to a URL reachable from both RHDH and the APME pod (see `.env.example`, typically `http://host.containers.internal:8099` on Linux Podman with `host-gateway`). Run `make dev` to refresh `rhdh-local/.env`, restart `rhdh` if needed, and re-run the scan. Progress may sit around ~16% while collections download (minutes); that is not always a failure.
+**Fix:** Set `AAP_HOST_URL` to a URL reachable from both RHDH and the APME pod (see `.env.example`, typically `http://host.containers.internal:8099` on Linux Podman with `host-gateway`). Rerun the Portal startup command to refresh its generated environment and configuration (`make nfs-dev` for native RHDH or `make dev` for the Compose source loop), restart RHDH if needed, and re-run the scan. Progress may sit around ~16% while collections download (minutes); that is not always a failure.
 
 ### galaxy-proxy loops on `501 Not Implemented` for `/api/v3/.../versions/`
 
@@ -122,6 +134,9 @@ unqualified-search-registries = ["docker.io"]
 ls local-plugins/portal/*.tgz
 ```
 
+This check applies to the `make start` tarball workflow; `make nfs-dev`
+exports native packages instead.
+
 Expected files (4 for portal-only):
 - `ansible-backstage-plugin-auth-backend-module-rhaap-provider-dynamic-*.tgz`
 - `ansible-backstage-plugin-catalog-backend-module-rhaap-dynamic-*.tgz`
@@ -150,7 +165,10 @@ make apme          # cd APME_REPO && tox -e up
 # or ensure APME_REPO points at your apme clone
 ```
 
-`make dev` / `make start` call this automatically when the Gateway does not respond. Abbenay / AI keys live in `APME_REPO/containers/abbenay/.env`, not in this repo.
+`make dev` / `make start` start APME when the Gateway does not respond.
+`make nfs-dev` starts it when the selected native profile includes APME and
+uses the local Gateway endpoint. Abbenay / AI keys live in
+`APME_REPO/containers/abbenay/.env`, not in this repo.
 
 ### Portal not accessible from another machine
 
@@ -179,3 +197,6 @@ sudo firewall-cmd --reload
 **Fix:** Ensure both overlays have the same plugins enabled/disabled. The parity check only compares plugins that are enabled — disabled plugins in either file are ignored.
 
 For portal-only mode, both APME plugins should be `disabled: true` in both overlays.
+
+Native RHDH has a separate profile-aware parity check. Run `make check-nfs-parity`
+to validate the selected native workspace or packed configuration.

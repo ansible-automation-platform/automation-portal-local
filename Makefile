@@ -1,7 +1,8 @@
 # Automation Portal Local — Makefile
 #
-# Primary interface for the local Portal compose stack.
-# APME runs via `make apme` (tox -e up in APME_REPO), not in compose.
+# Primary interface for local Portal development workflows.
+# Legacy Compose workflows call `make apme`; `make nfs-dev` uses it when the
+# selected native profile needs the local Gateway.
 # Run `make help` to see available targets.
 
 .DEFAULT_GOAL := help
