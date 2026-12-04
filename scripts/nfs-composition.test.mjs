@@ -769,9 +769,17 @@ for (const { profile, mockAap } of scenarios) {
     const bin = path.join(temporary, "bin");
     fs.mkdirSync(bin);
     const calls = path.join(temporary, "podman-calls.jsonl");
-    fs.writeFileSync(path.join(bin, "make"), "#!/bin/sh\nexit 0\n", {
-      mode: 0o755,
-    });
+    const startupOrder = path.join(temporary, "startup-order.log");
+    fs.writeFileSync(
+      path.join(bin, "make"),
+      "#!/bin/sh\nprintf 'make %s\\n' \"$*\" >> \"$TEST_STARTUP_ORDER\"\nexit 0\n",
+      { mode: 0o755 }
+    );
+    fs.writeFileSync(
+      path.join(bin, "node"),
+      "#!/bin/sh\nprintf 'node %s\\n' \"$*\" >> \"$TEST_STARTUP_ORDER\"\nexec \"$TEST_REAL_NODE\" \"$@\"\n",
+      { mode: 0o755 }
+    );
     fs.writeFileSync(
       path.join(bin, "yarn"),
       `#!${process.execPath}
@@ -812,6 +820,8 @@ if (args[0] === 'inspect') {
     Object.assign(env, {
       PATH: `${bin}:${process.env.PATH}`,
       TEST_CALLS: calls,
+      TEST_STARTUP_ORDER: startupOrder,
+      TEST_REAL_NODE: process.execPath,
       TEST_EXPORT_CALLS: path.join(temporary, "export-calls.jsonl"),
       TEST_YARN_SHIM: path.join(bin, "yarn"),
       TEST_OWNER: path.join(temporary, "rhdh-local"),
@@ -830,6 +840,19 @@ if (args[0] === 'inspect') {
       });
     const started = start();
     assert.equal(started.status, 0, `${started.stdout}\n${started.stderr}`);
+    const startupSteps = fs.readFileSync(startupOrder, "utf8").trim().split("\n");
+    const submoduleInit = startupSteps.findIndex(
+      (step) => step.startsWith("make ") && step.includes("_submodule")
+    );
+    const generatedConfig = startupSteps.findIndex(
+      (step) => step === "node scripts/prepare-nfs.mjs"
+    );
+    assert.ok(submoduleInit >= 0, "Startup initializes the RHDH submodule");
+    assert.ok(generatedConfig >= 0, "Startup generates native configuration");
+    assert.ok(
+      submoduleInit < generatedConfig,
+      "The RHDH submodule is initialized before preparation writes into it"
+    );
     const readCalls = () =>
       fs
         .readFileSync(calls, "utf8")

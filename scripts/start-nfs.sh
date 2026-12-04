@@ -20,6 +20,10 @@ NFS_RHDH_IMAGE="${NFS_RHDH_IMAGE:-registry.redhat.io/rhdh/rhdh-hub-rhel10:2.1}"
 RHDH_IMAGE="$NFS_RHDH_IMAGE"
 export NFS_RHDH_IMAGE RHDH_IMAGE
 
+# prepare-nfs writes its installer marker beneath rhdh-local, so initialize
+# the submodule before either exports or generated files are written there.
+make --no-print-directory _submodule
+
 if [ "${SKIP_EXPORT:-0}" != 1 ]; then
   for item in $selected_plugins; do
     name="${item##*/}"
