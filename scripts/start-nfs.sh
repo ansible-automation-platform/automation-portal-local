@@ -293,5 +293,6 @@ echo
 echo "Portal is ready: http://localhost:7007"
 if [ "$AAP_MOCK" = 1 ]; then
   echo "Mock AAP is ready: http://localhost:8099"
-  echo "Mock sign-in defaults: user / password (override with AAP_MOCK_USERNAME and AAP_MOCK_PASSWORD in .env)."
+  echo "Portal identity: choose Guest → Enter for local exploration."
+  echo "Mock AAP API credentials: user / password (override with AAP_MOCK_USERNAME and AAP_MOCK_PASSWORD in .env)."
 fi

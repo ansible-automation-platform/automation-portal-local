@@ -184,7 +184,11 @@ On first run, the wizard creates `.env` only when absent, guides checkout select
 
 Startup waits for plugin installation and for RHDH `/healthcheck` to return HTTP 200. It recreates only this checkout's RHDH and one-shot installer containers. PostgreSQL data and APME history are preserved. Stock OCI resolution can take several minutes.
 
-Open `http://localhost:7007` and select AAP sign-in. Mock AAP defaults to `user/password`. No `portalFrontend=nfs` query parameter is required in RHDH.
+For the default mock profile, open `http://localhost:7007` and choose **Guest → Enter**
+to establish a local Backstage identity. To connect mock AAP for API access, go to
+**Settings → Authentication Providers** and use `user/password`. With
+`AAP_MOCK=0`, the native profile retains the configured AAP sign-in page. No
+`portalFrontend=nfs` query parameter is required in RHDH.
 
 ## Current native host composition
 

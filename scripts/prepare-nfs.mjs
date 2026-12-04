@@ -61,8 +61,9 @@ if (mockAap) {
   }
 }
 config.app.extensions = [
-  { "sign-in-page:app": false },
-  { "sign-in-page:app/rhaap": true },
+  // Mock mode uses Guest for a local Backstage identity; real AAP keeps its sign-in page.
+  { "sign-in-page:app": mockAap },
+  { "sign-in-page:app/rhaap": !mockAap },
   { "nav-content:app/sidebar": false },
   { "nav-content:app/portal": true },
   { "sub-page:automation-content/images": true },

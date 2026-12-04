@@ -8,6 +8,7 @@ import {
   deploymentPlugins,
   profilePaths,
   platformEntries,
+  guestAuthProviderPackage,
 } from "./nfs-composition.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = process.env.PLUGIN_REPO;
@@ -34,6 +35,10 @@ assert.deepEqual(
     ...platformEntries.map((entry) => entry.package),
   ],
   "Installed native plugins must match the selected profile exactly"
+);
+assert.ok(
+  dev.plugins.some((plugin) => plugin.package === guestAuthProviderPackage),
+  "Native profile must install the guest auth provider configured for local sign-in"
 );
 assert.equal(
   new Set(dev.plugins.map((plugin) => plugin.package)).size,
@@ -85,5 +90,5 @@ for (const entry of dev.plugins) {
   );
 }
 console.log(
-  `NFS ${profile} dev/tarball host contracts match (${selected.length} Portal plugins plus stock RBAC).`
+  `NFS ${profile} dev/tarball host contracts match (${selected.length} Portal plugins plus ${platformEntries.length} platform plugins).`
 );

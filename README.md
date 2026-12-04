@@ -62,8 +62,10 @@ On first run, the setup wizard creates `.env`, helps select or clone the plugin
 checkout (and APME checkout for profiles that need it), and offers dependency
 setup. The default profile uses mock AAP and starts local APME when required.
 For a Portal profile without APME, run `PORTAL_ONLY=1 make nfs-dev`.
-When startup reports ready, open http://localhost:7007 and sign in to mock AAP
-with `user` / `password`.
+When startup reports ready, open http://localhost:7007 and choose **Guest → Enter**
+to get a local Backstage identity for exploration. To connect the separate mock
+AAP API provider, open **Settings → Authentication Providers** and sign in with
+`user` / `password`.
 
 The native workflow installs the optional Portal RHDH adapter for contributed
 profile-menu items and removes the global Create button. Mock mode keeps stock
