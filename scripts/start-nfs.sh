@@ -25,6 +25,14 @@ export NFS_RHDH_IMAGE RHDH_IMAGE
 make --no-print-directory _submodule
 
 if [ "${SKIP_EXPORT:-0}" != 1 ]; then
+  echo "Preparing plugin workspace type declarations (log: /tmp/anstrat-rhdh-tsc.log)"
+  if ! (
+    cd "$PLUGIN_REPO"
+    NODE_TLS_REJECT_UNAUTHORIZED=1 corepack yarn tsc --pretty false
+  ) > /tmp/anstrat-rhdh-tsc.log 2>&1; then
+    echo "Workspace typecheck reported diagnostics; continuing with selected plugin exports. See /tmp/anstrat-rhdh-tsc.log."
+  fi
+
   for item in $selected_plugins; do
     name="${item##*/}"
     if [ -n "${EXPORT_PLUGINS:-}" ]; then
