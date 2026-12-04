@@ -114,7 +114,8 @@ nfs_wait_for_health() {
 }
 
 nfs_wait_for_apme() {
-  local probe_url="$1" timeout="$2" deadline=$((SECONDS + timeout))
+  local probe_url="$1" timeout="$2"
+  local deadline=$((SECONDS + timeout))
   while [ "$SECONDS" -lt "$deadline" ]; do
     if curl -fsS --connect-timeout 2 --max-time 3 "${probe_url%/}/docs" >/dev/null 2>&1; then
       return 0
@@ -123,6 +124,34 @@ nfs_wait_for_apme() {
   done
   podman pod ps || true
   nfs_fail "APME Gateway did not become ready at $probe_url within ${timeout}s."
+}
+
+nfs_start_local_apme() {
+  local build_log
+  build_log="$(mktemp "${TMPDIR:-/tmp}/nfs-apme-build.XXXXXX")"
+
+  if make --no-print-directory -C "$TASK_ROOT" apme APME_REPO="$APME_REPO" PORTAL_ONLY=0 2>&1 | tee "$build_log"; then
+    rm -f "$build_log"
+    return 0
+  fi
+
+  if grep -q "manifest unknown" "$build_log" && \
+    grep -q "quay.io/rhdh-community/rhdh@sha256:" "$build_log"; then
+    echo "APME's pinned RHDH base image is no longer available; rebuilding its UI from the current RHDH 2.1 image…"
+    if (
+      cd "$APME_REPO"
+      podman build -t apme-ui:latest \
+        --build-arg RHDH_IMAGE=quay.io/rhdh-community/rhdh:2.1.0 \
+        -f containers/rhdh/Dockerfile . && \
+        bash containers/podman/up.sh
+    ); then
+      rm -f "$build_log"
+      return 0
+    fi
+  fi
+
+  rm -f "$build_log"
+  return 1
 }
 
 nfs_ensure_apme() {
@@ -152,7 +181,7 @@ nfs_ensure_apme() {
     if ! curl -fsS --connect-timeout 2 --max-time 3 "${probe_url%/}/docs" >/dev/null 2>&1 || \
       [ "${FRESH:-0}" = 1 ]; then
       echo "Starting local APME using the existing make apme workflow…"
-      make --no-print-directory apme APME_REPO="$APME_REPO" PORTAL_ONLY=0
+      nfs_start_local_apme || nfs_fail "Local APME failed to start; see the build output above."
     else
       echo "Local APME Gateway is already reachable at $probe_url."
     fi
@@ -216,10 +245,23 @@ done
 
 if ! podman image exists "$RHDH_IMAGE"; then
   echo "Pulling RHDH image ${RHDH_IMAGE}…"
-  podman pull "$RHDH_IMAGE" || {
+  pull_log="$(mktemp "${TMPDIR:-/tmp}/nfs-rhdh-pull.XXXXXX")"
+  if podman pull "$RHDH_IMAGE" 2>&1 | tee "$pull_log"; then
+    :
+  elif { [ "$(uname -m)" = arm64 ] || [ "$(uname -m)" = aarch64 ]; } && \
+    grep -q "no image found in image index" "$pull_log"; then
+    echo "This image has no native ARM64 variant; retrying linux/amd64 with Podman emulation…"
+    if ! podman pull --platform linux/amd64 "$RHDH_IMAGE"; then
+      rm -f "$pull_log"
+      echo "If this registry requires authentication, run podman login for its host and rerun make nfs-dev." >&2
+      exit 1
+    fi
+  else
+    rm -f "$pull_log"
     echo "If this registry requires authentication, run podman login for its host and rerun make nfs-dev." >&2
     exit 1
-  }
+  fi
+  rm -f "$pull_log"
 fi
 
 for container in rhdh rhdh-plugins-installer; do

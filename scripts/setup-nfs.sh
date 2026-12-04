@@ -226,6 +226,30 @@ if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_PREPARE_ONLY" != 1 ] && ! co
   fi
 fi
 
+if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_PREPARE_ONLY" != 1 ] && ! command -v envsubst >/dev/null 2>&1; then
+  if [ "$(uname -s)" = Darwin ] && command -v brew >/dev/null 2>&1; then
+    NFS_SETUP_GETTEXT_PREFIX="$(brew --prefix gettext 2>/dev/null || true)"
+    if [ ! -x "$NFS_SETUP_GETTEXT_PREFIX/bin/envsubst" ]; then
+      if [ -t 0 ]; then
+        read -r -p "Install GNU gettext (provides envsubst for APME) with Homebrew? [Y/n] " NFS_SETUP_INSTALL_GETTEXT
+      else
+        NFS_SETUP_INSTALL_GETTEXT=n
+      fi
+      case "$NFS_SETUP_INSTALL_GETTEXT" in
+        n|N|no|NO) nfs_setup_error "Install GNU gettext with 'brew install gettext', then rerun make nfs-dev." ;;
+        *) brew install gettext ;;
+      esac
+      NFS_SETUP_GETTEXT_PREFIX="$(brew --prefix gettext)"
+    fi
+    PATH="$NFS_SETUP_GETTEXT_PREFIX/bin:$PATH"
+    export PATH
+  else
+    nfs_setup_error "APME requires envsubst from GNU gettext. Install gettext with your system package manager, then rerun make nfs-dev."
+  fi
+  command -v envsubst >/dev/null 2>&1 || \
+    nfs_setup_error "GNU gettext installed, but envsubst is still unavailable. Check that the gettext bin directory is on PATH."
+fi
+
 if [ "${SKIP_EXPORT:-0}" != 1 ] && [ ! -d "$PLUGIN_REPO/node_modules" ] && [ ! -f "$PLUGIN_REPO/.pnp.cjs" ]; then
   if [ ! -f "$PLUGIN_REPO/package.json" ]; then
     nfs_setup_error "PLUGIN_REPO does not contain package.json: $PLUGIN_REPO"
