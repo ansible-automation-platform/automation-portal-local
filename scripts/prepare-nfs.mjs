@@ -6,7 +6,7 @@ import {
   resolveProfile,
   deploymentPlugins,
   profilePaths,
-  platformEntries,
+  platformEntriesFor,
   usesAapMock,
   requiresApme,
   verifyPluginRef,
@@ -21,6 +21,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = process.env.PLUGIN_REPO;
 const packedMode = process.env.NFS_PACKAGE_MODE === "packed";
 const mockAap = usesAapMock();
+const platformEntries = platformEntriesFor();
 if (!repo || !fs.existsSync(path.join(repo, "workspaces")))
   throw new Error(
     "PLUGIN_REPO must point to the development workspace checkout"
@@ -56,6 +57,9 @@ if (mockAap) {
   config.catalog.providers.rhaap.development.multiOrgEnabled = false;
 } else {
   // Keep real credentials as environment references and retain organization policy.
+  // Guest sign-in grants the local Guest identity admin access; remove the
+  // provider entirely when connecting to a real AAP deployment.
+  delete config.auth.providers.guest;
   for (const provider of Object.values(config.auth.providers.rhaap)) {
     provider.tokenHost ??= "${AAP_HOST_URL}";
   }

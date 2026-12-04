@@ -14,13 +14,15 @@ import {
   deploymentPlugins,
   requiresApme,
   usesAapMock,
+  platformEntriesFor,
+  guestAuthProviderPackage,
   verifyPluginRef,
 } from "./nfs-composition.mjs";
 import {
   configureMockAap,
   configureNfsNavigation,
   mockAapServiceEnvironment,
-  nfsNavigationTopOffset,
+  NFS_NAVIGATION_TOP_OFFSET,
 } from "./nfs-config.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -36,6 +38,19 @@ test("AAP auth selection matches the existing Makefile flag", () => {
     assert.equal(usesAapMock({ AAP_MOCK: value }), true);
 });
 
+test("Guest auth package is only selected for mock AAP", () => {
+  assert.ok(
+    platformEntriesFor({ AAP_MOCK: "1" }).some(
+      (entry) => entry.package === guestAuthProviderPackage
+    )
+  );
+  assert.ok(
+    !platformEntriesFor({ AAP_MOCK: "0" }).some(
+      (entry) => entry.package === guestAuthProviderPackage
+    )
+  );
+});
+
 test("APME runtime follows the resolved plugin selection", () => {
   assert.equal(requiresApme(selectPlugins("full")), true);
   assert.equal(requiresApme(selectPlugins("scaffolder")), false);
@@ -47,7 +62,7 @@ test("APME runtime follows the resolved plugin selection", () => {
 test("NFS navigation carries the fixed-header clearance in generated config", () => {
   const config = { portal: { navigation: { existing: true } } };
   configureNfsNavigation(config);
-  assert.equal(nfsNavigationTopOffset, 64);
+  assert.equal(NFS_NAVIGATION_TOP_OFFSET, 64);
   assert.equal(config.portal.navigation.topOffset, 64);
   assert.equal(config.portal.navigation.existing, true);
   assert.deepEqual(
@@ -450,6 +465,7 @@ for (const { profile, mockAap } of scenarios) {
         auth: {
           environment: "production",
           providers: {
+            guest: { dangerouslyAllowOutsideDevelopment: true },
             rhaap: {
               development: {
                 host: "${AAP_PUBLIC_URL}",
@@ -532,6 +548,19 @@ for (const { profile, mockAap } of scenarios) {
     const load = (relative) =>
       yaml.load(fs.readFileSync(path.join(temporary, relative), "utf8"));
     const config = load(paths.config);
+    const dynamicPlugins = load(paths.dev);
+    assert.equal(
+      Object.hasOwn(config.auth.providers, "guest"),
+      mockAap,
+      "Guest sign-in must only be configured for mock AAP"
+    );
+    assert.equal(
+      dynamicPlugins.plugins.some(
+        (plugin) => plugin.package === guestAuthProviderPackage
+      ),
+      mockAap,
+      "Guest auth backend package must only be installed for mock AAP"
+    );
     for (const entry of [
       { "gh-component:global-header/self-service-button": false },
       { "gh-menu-item:global-header/logout": mockAap },
@@ -797,6 +826,11 @@ require('node:fs').appendFileSync(process.env.TEST_EXPORT_CALLS, JSON.stringify(
         mode: 0o755,
       });
     }
+    fs.writeFileSync(
+      path.join(bin, "envsubst"),
+      "#!/bin/sh\nprintf 'envsubst %s\\n' \"$*\" >> \"$TEST_STARTUP_ORDER\"\nexit 2\n",
+      { mode: 0o755 }
+    );
     fs.writeFileSync(path.join(bin, "uname"), "#!/bin/sh\necho Linux\n", {
       mode: 0o755,
     });
@@ -855,6 +889,10 @@ if (args[0] === 'inspect') {
     assert.ok(
       submoduleInit < generatedConfig,
       "The RHDH submodule is initialized before preparation writes into it"
+    );
+    assert.ok(
+      !startupSteps.some((step) => step.startsWith("envsubst ")),
+      "A remote APME endpoint must not invoke local APME tooling"
     );
     const readCalls = () =>
       fs

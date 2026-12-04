@@ -7,8 +7,9 @@ import {
   resolveProfile,
   deploymentPlugins,
   profilePaths,
-  platformEntries,
+  platformEntriesFor,
   guestAuthProviderPackage,
+  usesAapMock,
 } from "./nfs-composition.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = process.env.PLUGIN_REPO;
@@ -16,6 +17,7 @@ if (!repo) throw new Error("PLUGIN_REPO required");
 const yaml = createRequire(path.join(repo, "package.json"))("js-yaml");
 const profile = resolveProfile();
 const selected = deploymentPlugins();
+const platformEntries = platformEntriesFor();
 const paths = profilePaths(profile);
 const dev = yaml.load(fs.readFileSync(path.join(root, paths.dev), "utf8"));
 const tar = yaml.load(fs.readFileSync(path.join(root, paths.packed), "utf8"));
@@ -37,8 +39,9 @@ assert.deepEqual(
   "Installed native plugins must match the selected profile exactly"
 );
 assert.ok(
-  dev.plugins.some((plugin) => plugin.package === guestAuthProviderPackage),
-  "Native profile must install the guest auth provider configured for local sign-in"
+  dev.plugins.some((plugin) => plugin.package === guestAuthProviderPackage) ===
+    usesAapMock(),
+  "Guest auth provider must only be installed for mock AAP sign-in"
 );
 assert.equal(
   new Set(dev.plugins.map((plugin) => plugin.package)).size,

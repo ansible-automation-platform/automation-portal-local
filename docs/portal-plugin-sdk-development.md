@@ -15,9 +15,10 @@ SDK libraries are not separate dynamic page plugins. Their changes are consumed 
 - Your plugin repository checkout contains the Portal SDK, the `portal-rhdh` profile adapter, AAP OIDC logout, and the current `content-development` and `content-management` workspaces. It must include the split AAP/Content catalog modules, the AAP/content-development Scaffolder modules, the AAP-owned organization resolver, and `portal-scaffolder-module` for native field validation. An upstream checkout or fork can be used. Re-export host and contributors from the same compatible revision.
 - On first `make nfs-dev`, the setup wizard creates `.env` only when absent, asks for missing checkout paths, and offers to clone a repository only when its destination is absent. It never changes an existing checkout's branch.
 - On macOS, if Homebrew is installed, the wizard can offer to install Podman,
-  Node.js 22, Podman Compose, and `uv`. It can also install plugin workspace
-  dependencies with Corepack/Yarn 4 and install `tox` with `uv` when the
-  selected plugins need local APME.
+  Node.js 22, and Podman Compose. It can install plugin workspace dependencies
+  with Corepack/Yarn 4. The local APME profile additionally needs an APME
+  checkout, `uv`, `tox`, and GNU `envsubst`; a reachable remote Gateway does
+  not need those local APME tools.
 - Install Git, Node.js 22 or newer with Corepack, Podman, Podman Compose, and
   curl. On platforms where the wizard does not install tools, install them
   before running the command.
@@ -61,7 +62,7 @@ SDK libraries are not separate dynamic page plugins. Their changes are consumed 
    NFS_RHDH_IMAGE=registry.redhat.io/rhdh/rhdh-hub-rhel10:2.1
    ```
 
-   Set `PLUGIN_REPO` and `APME_REPO` if you want to select existing checkouts explicitly. Retain the mock defaults from `.env.example`. To use your existing AAP deployment, follow the real-AAP procedure below.
+   Set `PLUGIN_REPO` and, when using the local APME Gateway, `APME_REPO` if you want to select existing checkouts explicitly. A remote Gateway can be used by setting `APME_BASE_URL` to a URL reachable from the RHDH container. Retain the mock defaults from `.env.example`. To use your existing AAP deployment, follow the real-AAP procedure below.
 
 ### Verifying a selected source revision
 

@@ -115,8 +115,10 @@ For native plugin development, `make nfs-dev` requires Git, curl, Node.js 22 or
 newer with Corepack, Podman, Podman Compose, and the plugin source checkout.
 Its first-run wizard can offer dependency installation on macOS when Homebrew
 is already installed. On other platforms, install these dependencies before
-starting. APME and tox are needed by profiles that include APME; the wizard can
-guide that setup. See the [native development guide](docs/portal-plugin-sdk-development.md).
+starting. A local APME checkout and its tools are needed only when the selected
+profile uses the local Gateway endpoint. A reachable remote `APME_BASE_URL` does
+not require the local checkout or tox. See the
+[native development guide](docs/portal-plugin-sdk-development.md).
 
 For the Compose plugin workflows:
 
@@ -178,7 +180,7 @@ No local Node.js required. See [EAP Distribution](#eap-distribution).
 | `PORTAL_ONLY`                  | No                    | `0`                                    | Compose: disables APME plugins; NFS: selects the scaffolder profile |
 | `PORTAL_PROFILE`               | No                    | `full`                                 | Native profile: `full`, `scaffolder`, or `core`                |
 | `PLUGIN_REPO`                  | Yes for plugin work   | `$HOME/github/ansible-backstage-plugins` | Plugin checkout; NFS wizard can help select or clone it |
-| `APME_REPO`                    | When APME profile used | `$HOME/github/apme`                    | APME checkout used to run the local Gateway |
+| `APME_REPO`                    | When local APME is used | `$HOME/github/apme`                    | APME checkout used to run the local Gateway |
 | `APME_BASE_URL`                | No                    | `http://host.containers.internal:8080` | Gateway URL from RHDH (when `PORTAL_ONLY!=1`)                  |
 | `RHDH_IMAGE`                   | No                    | `quay.io/rhdh-community/rhdh:1.10`     | RHDH base image                                                |
 | `NFS_RHDH_IMAGE`               | No                    | `registry.redhat.io/rhdh/rhdh-hub-rhel10:2.1` | RHDH 2.1 image for `make nfs-dev` |

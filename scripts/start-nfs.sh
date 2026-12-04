@@ -186,10 +186,10 @@ nfs_ensure_apme() {
       echo "Local APME Gateway is already reachable at $probe_url."
     fi
     nfs_wait_for_apme "$probe_url" "${NFS_APME_TIMEOUT_SECONDS:-300}"
-  elif ! curl -fsS --connect-timeout 3 --max-time 5 "${probe_url%/}/docs" >/dev/null 2>&1; then
-    nfs_fail "Configured remote APME endpoint is not reachable at $probe_url."
+  elif curl -fsS --connect-timeout 3 --max-time 5 "${probe_url%/}/docs" >/dev/null 2>&1; then
+    echo "Configured remote APME endpoint is reachable from the host at $probe_url."
   else
-    echo "Configured remote APME endpoint is reachable at $probe_url."
+    echo "Could not verify remote APME from the host at $probe_url; continuing. Ensure the RHDH container can reach this URL."
   fi
 
   if [ -n "${APME_NETWORK:-}" ] && ! podman network exists "$APME_NETWORK"; then

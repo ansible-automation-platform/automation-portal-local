@@ -1,4 +1,4 @@
-export const nfsNavigationItems = [
+export const NFS_NAVIGATION_ITEMS = [
   { id: "ansible", page: "page:ansible", title: "Ansible" },
   { id: "templates", path: "/create", title: "Self-service" },
   {
@@ -30,15 +30,15 @@ export const nfsNavigationItems = [
   },
 ];
 
-export const nfsNavigationTopOffset = 64;
+export const NFS_NAVIGATION_TOP_OFFSET = 64;
 
 export function configureNfsNavigation(config) {
   config.portal = {
     ...config.portal,
     navigation: {
       ...config.portal?.navigation,
-      topOffset: nfsNavigationTopOffset,
-      items: nfsNavigationItems,
+      topOffset: NFS_NAVIGATION_TOP_OFFSET,
+      items: NFS_NAVIGATION_ITEMS,
     },
   };
   return config;

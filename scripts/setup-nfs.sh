@@ -44,12 +44,38 @@ nfs_setup_write_env_value() {
 }
 
 nfs_setup_apply_make_override() {
-  local key="$1" override="NFS_MAKE_OVERRIDE_$1" value
+  local key="$1" override="NFS_MAKE_OVERRIDE_$1" override_set="NFS_MAKE_OVERRIDE_SET_$1" value
+  if [ "${!override_set-0}" != 1 ]; then
+    return 0
+  fi
   value="${!override-}"
-  if [ -n "$value" ]; then
+  printf -v "$key" '%s' "$value"
+  export "$key"
+}
+
+nfs_setup_load_env_file() {
+  local line key value
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    if [[ "$line" =~ ^[[:space:]]*(#.*)?$ ]]; then
+      continue
+    fi
+    case "$line" in
+      *=*)
+        key="${line%%=*}"
+        value="${line#*=}"
+        ;;
+      *) nfs_setup_error "Invalid .env line (expected KEY=VALUE): $line"; return 1 ;;
+    esac
+    if [[ ! "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]] || \
+      [[ "$key" == NFS_ENV_FILE ]] || [[ "$key" == NFS_SETUP_* ]]; then
+      nfs_setup_error "Invalid or reserved .env key: $key"
+      return 1
+    fi
+    # Treat .env values as data: do not expand variables or execute shell syntax.
     printf -v "$key" '%s' "$value"
     export "$key"
-  fi
+  done < "$NFS_ENV_FILE"
 }
 
 nfs_setup_detect_repo() {
@@ -96,21 +122,11 @@ if [ ! -f "$NFS_ENV_FILE" ]; then
   chmod 600 "$NFS_ENV_FILE"
 fi
 
-# Make has already parsed .env before reaching this script. Source the file
-# after setup so this first invocation uses the values it just collected.
-set -a
-# shellcheck disable=SC1090
-source "$NFS_ENV_FILE"
-set +a
+# Make has already parsed .env before reaching this script. Read it as data
+# after setup so first-run values are available without treating .env as Bash.
+nfs_setup_load_env_file
 
-# Use the normalized value Make computed from .env, including its handling of
-# the removed compose-only APME hostname and PORTAL_ONLY.
-if [ "${NFS_EFFECTIVE_APME_BASE_URL_SET:-0}" = 1 ]; then
-  APME_BASE_URL="$NFS_EFFECTIVE_APME_BASE_URL"
-  export APME_BASE_URL
-fi
-
-# Preserve command-line values after sourcing .env. This matters on a first
+# Preserve command-line values after reading .env. This matters on a first
 # run because Make parsed before the wizard created the file.
 for NFS_SETUP_OVERRIDE_KEY in AAP_MOCK PORTAL_ONLY PORTAL_PROFILE \
   PORTAL_EXTRA_PLUGINS APME_BASE_URL APME_NETWORK PLUGIN_REPO APME_REPO \
@@ -118,6 +134,13 @@ for NFS_SETUP_OVERRIDE_KEY in AAP_MOCK PORTAL_ONLY PORTAL_PROFILE \
   NFS_RHDH_IMAGE FRESH; do
   nfs_setup_apply_make_override "$NFS_SETUP_OVERRIDE_KEY"
 done
+
+# Use Make's normalized value from .env and command-line input, including its
+# handling of the removed compose-only APME hostname.
+if [ "${NFS_EFFECTIVE_APME_BASE_URL_SET:-0}" = 1 ]; then
+  APME_BASE_URL="$NFS_EFFECTIVE_APME_BASE_URL"
+  export APME_BASE_URL
+fi
 
 NFS_SETUP_PREPARE_ONLY="${NFS_PREPARE_ONLY:-0}"
 
@@ -132,7 +155,7 @@ if [ "$(uname -s)" = Darwin ]; then
     NFS_SETUP_NEEDS_BREW=1
   fi
   if [ "$NFS_SETUP_PREPARE_ONLY" != 1 ] && \
-    { ! command -v podman >/dev/null 2>&1 || ! podman compose version >/dev/null 2>&1 || ! command -v uv >/dev/null 2>&1; }; then
+    { ! command -v podman >/dev/null 2>&1 || ! podman compose version >/dev/null 2>&1; }; then
     NFS_SETUP_NEEDS_BREW=1
   fi
   if [ "$NFS_SETUP_NEEDS_BREW" = 1 ]; then
@@ -143,7 +166,7 @@ if [ "$(uname -s)" = Darwin ]; then
       PATH="$NFS_SETUP_NODE_BIN:$PATH"
       export PATH
     fi
-    echo "The NFS toolchain needs Podman, Node 22, Podman Compose, and uv."
+    echo "The NFS toolchain needs Podman, Node 22, and Podman Compose."
     if [ -t 0 ]; then
       read -r -p "Install them with Homebrew now? [y/N] " NFS_SETUP_INSTALL_TOOLS
     else
@@ -151,12 +174,12 @@ if [ "$(uname -s)" = Darwin ]; then
     fi
     case "$NFS_SETUP_INSTALL_TOOLS" in
       y|Y|yes|YES)
-        brew install node@22 podman podman-compose uv
+        brew install node@22 podman podman-compose
         NFS_SETUP_NODE_BIN="$(brew --prefix node@22)/bin"
         PATH="$NFS_SETUP_NODE_BIN:$PATH"
         export PATH
         ;;
-      *) nfs_setup_error "Install the dependencies with 'brew install node@22 podman podman-compose uv', then rerun make nfs-dev." ;;
+      *) nfs_setup_error "Install the dependencies with 'brew install node@22 podman podman-compose', then rerun make nfs-dev." ;;
     esac
   fi
 fi
@@ -184,7 +207,16 @@ NFS_SETUP_NEEDS_APME=0
 if printf '%s\n' "$NFS_SETUP_SELECTED_PLUGINS" | grep -q '^apme/'; then
   NFS_SETUP_NEEDS_APME=1
 fi
-if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_PREPARE_ONLY" != 1 ]; then
+NFS_SETUP_APME_URL="${APME_BASE_URL:-http://host.containers.internal:8080}"
+NFS_SETUP_APME_URL="${NFS_SETUP_APME_URL%/}"
+NFS_SETUP_LOCAL_APME=0
+case "$NFS_SETUP_APME_URL" in
+  ""|http://host.containers.internal:8080|http://localhost:8080|http://127.0.0.1:8080|http://gateway:8080)
+    NFS_SETUP_LOCAL_APME=1
+    ;;
+esac
+if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_LOCAL_APME" = 1 ] && \
+  [ "$NFS_SETUP_PREPARE_ONLY" != 1 ]; then
   NFS_SETUP_APME_DEFAULT="${APME_REPO:-$HOME/github/apme}"
   APME_REPO="$(nfs_setup_detect_repo "${APME_REPO:-}" "$NFS_SETUP_APME_DEFAULT" APME_REPO "APME")"
   export APME_REPO
@@ -214,9 +246,21 @@ if [ "$NFS_SETUP_PREPARE_ONLY" != 1 ] && [ "$(uname -s)" = Darwin ] && ! podman 
   fi
 fi
 
-if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_PREPARE_ONLY" != 1 ] && ! command -v tox >/dev/null 2>&1; then
-  if command -v uv >/dev/null 2>&1 && [ -t 0 ]; then
-    read -r -p "Install tox with uv for the APME stack? [Y/n] " NFS_SETUP_INSTALL_TOX
+if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_LOCAL_APME" = 1 ] && \
+  [ "$NFS_SETUP_PREPARE_ONLY" != 1 ] && ! command -v tox >/dev/null 2>&1; then
+  if ! command -v uv >/dev/null 2>&1; then
+    if [ "$(uname -s)" = Darwin ] && command -v brew >/dev/null 2>&1 && [ -t 0 ]; then
+      read -r -p "Install uv with Homebrew so the local APME tools can be installed? [Y/n] " NFS_SETUP_INSTALL_UV
+      case "$NFS_SETUP_INSTALL_UV" in
+        n|N|no|NO) nfs_setup_error "Install uv and tox, or configure a reachable remote APME_BASE_URL, then rerun make nfs-dev." ;;
+        *) brew install uv ;;
+      esac
+    else
+      nfs_setup_error "Local APME requires tox. Install uv first, then run 'uv tool install tox --with tox-uv', or configure a reachable remote APME_BASE_URL."
+    fi
+  fi
+  if [ -t 0 ]; then
+    read -r -p "Install tox with uv for the local APME stack? [Y/n] " NFS_SETUP_INSTALL_TOX
     case "$NFS_SETUP_INSTALL_TOX" in
       n|N|no|NO) nfs_setup_error "Install tox with 'uv tool install tox --with tox-uv', then rerun make nfs-dev." ;;
       *) uv tool install tox --with tox-uv; export PATH="$HOME/.local/bin:$PATH" ;;
@@ -226,7 +270,8 @@ if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_PREPARE_ONLY" != 1 ] && ! co
   fi
 fi
 
-if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_PREPARE_ONLY" != 1 ] && ! command -v envsubst >/dev/null 2>&1; then
+if [ "$NFS_SETUP_NEEDS_APME" = 1 ] && [ "$NFS_SETUP_LOCAL_APME" = 1 ] && \
+  [ "$NFS_SETUP_PREPARE_ONLY" != 1 ] && ! command -v envsubst >/dev/null 2>&1; then
   if [ "$(uname -s)" = Darwin ] && command -v brew >/dev/null 2>&1; then
     NFS_SETUP_GETTEXT_PREFIX="$(brew --prefix gettext 2>/dev/null || true)"
     if [ ! -x "$NFS_SETUP_GETTEXT_PREFIX/bin/envsubst" ]; then

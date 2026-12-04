@@ -48,6 +48,16 @@ _FRESH_BUILD_FLAG := $(if $(filter 1,$(FRESH)),--build,)
 # just entries from your current session.
 WIPE          ?= 0
 
+# setup-nfs reads .env after Make has parsed it (including on first run, when
+# the wizard creates it). Preserve explicit command-line overrides and their
+# presence, including empty values, before Make normalizes Portal-only mode.
+_NFS_OVERRIDE_NAMES := AAP_MOCK PORTAL_ONLY PORTAL_PROFILE PORTAL_EXTRA_PLUGINS \
+                       APME_BASE_URL APME_NETWORK PLUGIN_REPO APME_REPO \
+                       NFS_PACKAGE_MODE NFS_PREPARE_ONLY SKIP_EXPORT EXPORT_PLUGINS \
+                       PLUGIN_REF NFS_RHDH_IMAGE FRESH
+$(foreach name,$(_NFS_OVERRIDE_NAMES),$(eval NFS_MAKE_OVERRIDE_SET_$(name) := $(if $(filter command line,$(origin $(name))),1,0))$(eval NFS_MAKE_OVERRIDE_$(name) := $(if $(filter command line,$(origin $(name))),$($(name)),)))
+export $(foreach name,$(_NFS_OVERRIDE_NAMES),NFS_MAKE_OVERRIDE_SET_$(name) NFS_MAKE_OVERRIDE_$(name))
+
 # ── Compose-profile resolution ──────────────────────────────────────
 # Profiles: mock (aap-mock). APME is external (make apme → tox -e up).
 _PROFILES :=
@@ -86,15 +96,6 @@ export PORTAL_PROFILE NFS_PACKAGE_MODE NFS_PREPARE_ONLY SKIP_EXPORT EXPORT_PLUGI
 export APME_NETWORK
 export PLUGIN_REF
 export PORTAL_EXTRA_PLUGINS
-
-# Preserve explicit CLI overrides when the NFS launcher sources .env after
-# Make has already parsed it (especially on a first run that creates .env).
-_NFS_OVERRIDE_NAMES := AAP_MOCK PORTAL_ONLY PORTAL_PROFILE PORTAL_EXTRA_PLUGINS \
-                       APME_BASE_URL APME_NETWORK PLUGIN_REPO APME_REPO \
-                       NFS_PACKAGE_MODE NFS_PREPARE_ONLY SKIP_EXPORT EXPORT_PLUGINS \
-                       PLUGIN_REF NFS_RHDH_IMAGE FRESH
-$(foreach name,$(_NFS_OVERRIDE_NAMES),$(eval NFS_MAKE_OVERRIDE_$(name) := $(if $(filter command line,$(origin $(name))),$($(name)),)))
-export $(foreach name,$(_NFS_OVERRIDE_NAMES),NFS_MAKE_OVERRIDE_$(name))
 
 # ── Compose file sets ────────────────────────────────────────────────
 COMPOSE_F     := -f compose.yaml -f compose.portal.yaml
