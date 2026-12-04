@@ -163,7 +163,7 @@ help: ## Show available targets
 	@printf '                          Destructive — deletes ALL catalog/APME data.\n\n'
 
 nfs-dev: ## Start the native Portal stack and mock AAP (first run includes setup)
-	@bash "$(ROOT_DIR)/scripts/start-nfs.sh"
+	@"$(ROOT_DIR)/scripts/start-nfs.sh"
 
 apme: ## Start APME (cd APME_REPO && tox -e up)
 	@[ -d "$(APME_REPO)" ] || { \
