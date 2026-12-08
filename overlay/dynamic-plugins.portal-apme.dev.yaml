@@ -69,10 +69,6 @@ plugins:
                 path: /self-service/*
                 menuItem:
                   importName: TemplatesSidebarItem
-              - importName: HistoryPage
-                path: /self-service/create/tasks
-                menuItem:
-                  importName: HistorySidebarItem
               - importName: EEPage
                 path: /self-service/ee/*
               - importName: EEPage
