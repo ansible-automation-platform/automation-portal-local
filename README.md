@@ -1,8 +1,9 @@
 # Automation Portal Local
 
-Run the Ansible Automation Portal (RHDH + Portal plugins) locally with Podman Compose.
-Optionally includes a mock AAP server. APME runs from its own clone via `make apme`
-(`tox -e up`) — this repo does not bundle the APME stack in compose.
+Run the Ansible Automation Portal (RHDH + Portal plugins) locally with Podman Compose
+or with the RHDH 2.1 plugin composition. Both workflows can use the local
+mock AAP server. APME runs from its own clone in a Podman pod; it is not bundled
+in the Portal compose stack.
 
 This repository wraps [rhdh-local](https://github.com/redhat-developer/rhdh-local) as a git submodule and adds Portal configuration overlays, scripts, and an EAP distribution workflow. It uses RHDH's [dynamic plugin loading](https://docs.redhat.com/en/documentation/red_hat_developer_hub/) — the same mechanism used in production.
 
@@ -11,7 +12,7 @@ This repository wraps [rhdh-local](https://github.com/redhat-developer/rhdh-loca
 - [Customer Quick Start](#customer-quick-start)
 - [Developer Quick Start](#developer-quick-start)
 - [Portal plugin and SDK development](docs/portal-plugin-sdk-development.md) — development checkout on RHDH 2.1, optional `PORTAL_PROFILE` presets, and additional workspace plugins through `PORTAL_EXTRA_PLUGINS` (development/testing only)
-- [Deployment Modes](docs/deployment-modes.md) — portal-only vs full stack (external APME)
+- [Deployment Modes](docs/deployment-modes.md) — Compose modes and RHDH 2.1 profiles
 - [Customer Guide](docs/customer-guide.md) — multi-org config, plugin updates, EC2 setup
 - [Troubleshooting](docs/troubleshooting.md) — OAuth, containers, plugins, networking
 - [Prerequisites](#prerequisites)
@@ -44,25 +45,42 @@ Portal UI: http://localhost:7007
 
 **Updating plugins:** Copy new `.tgz` files to `local-plugins/portal/`, then `make stop && make start SKIP_BUILD=1`.
 
-**Cleanup:** `make stop` or `make clean` (removes volumes).
+**Cleanup:** `make stop` stops services. `make clean` also removes persistent
+volumes, including the Portal database.
 
 ## Developer Quick Start
 
-For Portal plugin and SDK development with native frontend composition on RHDH 2.1,
-follow [Portal plugin and SDK development](docs/portal-plugin-sdk-development.md). Set
-`PLUGIN_REPO` to your development checkout and select the branch containing your
-changes; an upstream checkout or fork can be used. That workflow uses
-`make apme` followed by `make nfs-dev`; the legacy commands below do not select
-the native overlays. Keep existing credentials and database volumes when switching.
+For the RHDH 2.1 development environment, start with one command:
 
-The native workflow installs the optional Portal RHDH adapter for contributed
+```bash
+git clone --recurse-submodules <repo-url>
+cd automation-portal-local
+make nfs-dev
+```
+
+On first run, the setup wizard creates `.env`, helps select or clone the plugin
+checkout (and APME checkout for profiles that need it), and offers dependency
+setup. The default profile uses mock AAP and starts local APME when required.
+For a Portal profile without APME, run `PORTAL_ONLY=1 make nfs-dev`.
+When startup reports ready, open http://localhost:7007 and choose **Guest → Enter**
+to get a local Backstage identity for exploration. To connect the separate mock
+AAP API provider, open **Settings → Authentication Providers** and sign in with
+`user` / `password`.
+
+The RHDH 2.1 workflow installs the optional Portal adapter for contributed
 profile-menu items and removes the global Create button. Mock mode keeps stock
 Portal Sign out. With `AAP_MOCK=0`, the generator preserves your real AAP settings
-and enables AAP-owned OIDC Sign out. See the development guide's real-AAP setup
-and native-header sections. Generic SDK/contributor plugins do not depend on the
-RHDH header package.
+and enables AAP-owned OIDC Sign out. See [Portal plugin and SDK development](docs/portal-plugin-sdk-development.md)
+for profiles, real-AAP setup, and RHDH 2.1 header behavior.
 
-Day-to-day plugin work mounts each plugin's `dist-dynamic` into RHDH. Uses the built-in mock AAP server by default. APME is started via `make apme` (`tox -e up` in your apme clone) — `make dev` does this automatically when the Gateway is down.
+The existing Compose workflows remain available. `make dev` is the fast plugin
+source loop with bind-mounted `dist-dynamic`; `make start` builds plugin tarballs
+for production-shaped testing. Use the matching workflow when switching modes,
+and keep existing credentials and database volumes.
+
+### Compose plugin source loop
+
+Use this when you want the existing bind-mounted plugin workflow:
 
 ```bash
 # 1. Clone with submodules
@@ -90,10 +108,19 @@ This is **not** webpack HMR — RHDH reloads mounted files on container restart.
 
 ## Prerequisites
 
-- **Podman** 4.x+ with `podman compose` (or Docker 28.1.0+ with Compose)
-- **8 GB+ RAM** (RHDH + PostgreSQL; more when APME is running via `make apme`)
+- **Podman** 4.x+ with `podman compose` for `make nfs-dev` (Compose workflows also support Docker 28.1.0+)
+- **8 GB+ RAM** (RHDH + PostgreSQL; more when APME is running)
 
-For developers building plugins locally:
+For RHDH 2.1 plugin development, `make nfs-dev` requires Git, curl, Node.js 22 or
+newer with Corepack, Podman, Podman Compose, and the plugin source checkout.
+Its first-run wizard can offer dependency installation on macOS when Homebrew
+is already installed. On other platforms, install these dependencies before
+starting. A local APME checkout and its tools are needed only when the selected
+profile uses the local Gateway endpoint. A reachable remote `APME_BASE_URL` does
+not require the local checkout or tox. See the
+[RHDH 2.1 development guide](docs/portal-plugin-sdk-development.md).
+
+For the Compose plugin workflows:
 
 - **git** (for submodule management)
 - **Node.js** 22.x + Corepack
@@ -103,7 +130,7 @@ Customers using pre-built tarballs (`SKIP_BUILD=1`, `PORTAL_ONLY=1`) only need P
 
 ## Getting Plugins
 
-### Option A: Mount `dist-dynamic` (recommended for developers)
+### Option A: Mount `dist-dynamic` (Compose source loop)
 
 `make dev` runs `yarn export-dynamic` per plugin and bind-mounts `dist-dynamic` into RHDH.
 
@@ -130,7 +157,13 @@ Skip rebuild with pre-downloaded `.tgz`: `make start SKIP_BUILD=1`.
 | backstage-apme                            | `ansible-plugin-backstage-apme-dynamic-*.tgz`                               | APME only |
 | catalog-backend-module-apme               | `ansible-backstage-plugin-catalog-backend-module-apme-dynamic-*.tgz`        | APME only |
 
-### Option C: Download from GitHub Actions workflow
+### Option C: RHDH 2.1 composition
+
+`make nfs-dev` exports the selected packages from `PLUGIN_REPO`, generates the
+RHDH 2.1 configuration, installs them, and starts RHDH. The first-run wizard
+helps with local checkouts and dependencies. See the [RHDH 2.1 development guide](docs/portal-plugin-sdk-development.md).
+
+### Option D: Download from GitHub Actions workflow
 
 No local Node.js required. See [EAP Distribution](#eap-distribution).
 
@@ -138,36 +171,40 @@ No local Node.js required. See [EAP Distribution](#eap-distribution).
 
 | Variable                       | Required              | Default                                | Description                                                    |
 | ------------------------------ | --------------------- | -------------------------------------- | -------------------------------------------------------------- |
-| `AAP_HOST_URL`                 | Yes                   | —                                      | AAP controller URL                                             |
-| `AAP_PUBLIC_URL`               | No                    | same as `AAP_HOST_URL`                 | AAP URL reachable from browser (required when `AAP_MOCK=0`)    |
-| `AAP_TOKEN`                    | Yes                   | —                                      | AAP API token                                                  |
-| `OAUTH_CLIENT_ID`              | Yes                   | —                                      | RHAAP OAuth client ID                                          |
-| `OAUTH_CLIENT_SECRET`          | Yes                   | —                                      | RHAAP OAuth client secret                                      |
+| `AAP_HOST_URL`                 | When `AAP_MOCK=0`     | mock URL in `.env.example`            | AAP controller URL                                             |
+| `AAP_PUBLIC_URL`               | When `AAP_MOCK=0`     | `http://localhost:8099` in example    | AAP URL reachable from browser                                  |
+| `AAP_TOKEN`                    | When `AAP_MOCK=0`     | mock token in `.env.example`          | AAP API token                                                  |
+| `OAUTH_CLIENT_ID`              | When `AAP_MOCK=0`     | mock client in `.env.example`         | RHAAP OAuth client ID                                          |
+| `OAUTH_CLIENT_SECRET`          | When `AAP_MOCK=0`     | mock secret in `.env.example`         | RHAAP OAuth client secret                                      |
 | `AAP_MOCK`                     | No                    | `1` (on)                               | `0` disables mock AAP server                                   |
-| `PORTAL_ONLY`                  | No                    | `0`                                    | `1` disables APME plugins and skips `make apme` (IAG delivery) |
-| `PLUGIN_REPO`                  | Yes for `dev`         | —                                      | Path to ansible-backstage-plugins clone                        |
-| `APME_REPO`                    | Yes when APME enabled | `$HOME/github/apme`                    | Path to apme clone (`make apme`)                               |
+| `PORTAL_ONLY`                  | No                    | `0`                                    | Compose: disables APME plugins; RHDH 2.1: selects the scaffolder profile |
+| `PORTAL_PROFILE`               | No                    | `full`                                 | RHDH 2.1 profile: `full`, `scaffolder`, or `core`              |
+| `PLUGIN_REPO`                  | Yes for plugin work   | `$HOME/github/ansible-backstage-plugins` | Plugin checkout; the RHDH 2.1 setup wizard can help select or clone it |
+| `APME_REPO`                    | When local APME is used | `$HOME/github/apme`                    | APME checkout used to run the local Gateway |
 | `APME_BASE_URL`                | No                    | `http://host.containers.internal:8080` | Gateway URL from RHDH (when `PORTAL_ONLY!=1`)                  |
 | `RHDH_IMAGE`                   | No                    | `quay.io/rhdh-community/rhdh:1.10`     | RHDH base image                                                |
+| `NFS_RHDH_IMAGE`               | No                    | `registry.redhat.io/rhdh/rhdh-hub-rhel10:2.1` | RHDH 2.1 image for `make nfs-dev` |
 | `NODE_TLS_REJECT_UNAUTHORIZED` | No                    | `0`                                    | Set to `0` for self-signed AAP certs (dev only)                |
 
 See `.env.example` for the full list including GitHub/GitLab and database variables.
 
 ## Make Targets
 
-| Target               | Description                                                                |
-| -------------------- | -------------------------------------------------------------------------- |
-| `make dev`           | Dev loop: ensure APME + mount `dist-dynamic` + compose up                  |
-| `make start`         | Tarball mode: ensure APME + build `.tgz` + start (`SKIP_BUILD=1` to reuse) |
-| `make apme`          | Start APME (`cd APME_REPO && tox -e up`)                                   |
-| `make apme-down`     | Stop APME (`cd APME_REPO && tox -e down`)                                  |
-| `make stop`          | Stop Portal compose services (APME keeps running)                          |
-| `make reload`        | Re-export changed plugins + restart rhdh                                   |
-| `make reload-fe`     | FE-only refresh (no restart)                                               |
-| `make build-plugins` | Build plugin tarballs without starting                                     |
-| `make clean`         | Stop + remove volumes                                                      |
-| `make logs`          | Follow compose logs                                                        |
-| `make status`        | Show running containers                                                    |
+| Target                  | Description                                                                |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `make nfs-dev`          | RHDH 2.1 workflow; guided first-run setup, export, install, and start       |
+| `make dev`              | Dev loop: ensure APME + mount `dist-dynamic` + compose up                  |
+| `make start`            | Tarball mode: ensure APME + build `.tgz` + start (`SKIP_BUILD=1` to reuse) |
+| `make check-nfs-parity` | Validate the selected RHDH 2.1 workspace or packed configuration            |
+| `make apme`             | Start APME (`cd APME_REPO && tox -e up`)                                   |
+| `make apme-down`        | Stop APME (`cd APME_REPO && tox -e down`)                                  |
+| `make stop`             | Stop Portal compose services (APME keeps running)                          |
+| `make reload`           | Re-export changed plugins + restart rhdh                                   |
+| `make reload-fe`        | FE-only refresh (no restart)                                               |
+| `make build-plugins`    | Build plugin tarballs without starting                                     |
+| `make clean`            | Stop + remove volumes                                                      |
+| `make logs`             | Follow compose logs                                                        |
+| `make status`           | Show running containers                                                    |
 
 ## EAP Distribution
 
@@ -199,7 +236,10 @@ tar czf automation-portal-local-multiorg.tar.gz \
   automation-portal-local
 ```
 
-## Architecture
+## Compose Architecture
+
+`make dev` and `make start` use this Compose layout. `make nfs-dev` runs
+the RHDH 2.1 composition described in the [developer guide](docs/portal-plugin-sdk-development.md).
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -223,7 +263,8 @@ tar czf automation-portal-local-multiorg.tar.gz \
                                   │
                                   ▼
                     ┌─────────────────────────┐
-                    │  APME pod (make apme)   │
+                    │ APME pod (make apme or  │
+                    │       make nfs-dev)    │
                     │  tox -e up in APME_REPO │
                     │  Gateway :8080          │
                     └─────────────────────────┘
@@ -236,7 +277,8 @@ automation-portal-local/
 ├── Makefile                          # Primary interface (make help)
 ├── docs/
 │   ├── customer-guide.md             # Customer setup, multi-org, EC2
-│   ├── deployment-modes.md           # Portal-only, full stack, profiles
+│   ├── deployment-modes.md           # Compose workflows and RHDH 2.1 profiles
+│   ├── portal-plugin-sdk-development.md # RHDH 2.1 developer guide
 │   └── troubleshooting.md            # Common issues and fixes
 ├── .github/workflows/
 │   ├── eap-build.yaml                # EAP distributable build workflow
@@ -254,9 +296,9 @@ automation-portal-local/
 
 | Repo                                                                                        | Role                                                  |
 | ------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| **automation-portal-local** (this repo)                                                     | Local compose wrapper over rhdh-local                 |
-| [rhdh-local](https://github.com/redhat-developer/rhdh-local)                                | Base RHDH compose setup (submodule)                   |
+| **automation-portal-local** (this repo)                                                     | Local Compose and RHDH 2.1 development workflows      |
+| [rhdh-local](https://github.com/redhat-developer/rhdh-local)                                | Base RHDH Compose setup and configuration (submodule) |
 | [ansible-backstage-plugins](https://github.com/ansible/ansible-backstage-plugins)           | Portal plugin source code                             |
 | [ansible-rhdh-plugins](https://github.com/ansible-automation-platform/ansible-rhdh-plugins) | Plugin packaging + early-access CI                    |
 | [ansible-portal-chart](https://github.com/ansible-automation-platform/ansible-portal-chart) | Helm chart (OpenShift/K8s)                            |
-| [apme](https://github.com/ansible/apme)                                                     | APME engine — local pod via `make apme` (`tox -e up`) |
+| [apme](https://github.com/ansible/apme)                                                     | APME engine — local pod via `make apme` or `make nfs-dev` when selected |

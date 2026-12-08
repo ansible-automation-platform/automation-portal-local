@@ -31,7 +31,8 @@ app:
     settings: false
   title: Ansible automation portal (Early Access)
 auth:
-  # Sign in via RHAAP → Almost like AAP mock (user/password). Guest kept as fallback.
+  # Guest remains available for local mock sign-in; the NFS generator removes
+  # it when AAP_MOCK=0 so a real AAP setup cannot use Guest identity.
   environment: development
   omitIdentityTokenOwnershipClaim: true
   providers:
