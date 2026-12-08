@@ -51,6 +51,19 @@ test("Guest auth package is only selected for mock AAP", () => {
   );
 });
 
+test("GitHub Scaffolder actions are enabled in both AAP modes", () => {
+  for (const AAP_MOCK of ["0", "1"]) {
+    assert.ok(
+      platformEntriesFor({ AAP_MOCK }).some(
+        (entry) =>
+          entry.package.startsWith(
+            "oci://quay.io/rhdh/backstage-plugin-scaffolder-backend-module-github@sha256:"
+          ) && entry.disabled === false
+      )
+    );
+  }
+});
+
 test("APME runtime follows the resolved plugin selection", () => {
   assert.equal(requiresApme(selectPlugins("full")), true);
   assert.equal(requiresApme(selectPlugins("scaffolder")), false);
