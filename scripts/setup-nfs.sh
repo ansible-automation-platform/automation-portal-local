@@ -50,13 +50,11 @@ nfs_setup_write_env_value() {
 }
 
 nfs_setup_apply_make_override() {
-  local key="$1" override="NFS_MAKE_OVERRIDE_$1" override_set="NFS_MAKE_OVERRIDE_SET_$1" value
+  local key="$1" override="NFS_MAKE_OVERRIDE_$1" override_set="NFS_MAKE_OVERRIDE_SET_$1"
   if [ "${!override_set-0}" != 1 ]; then
     return 0
   fi
-  value="${!override-}"
-  printf -v "$key" '%s' "$value"
-  export "$key"
+  export "$key=${!override-}"
 }
 
 nfs_setup_load_env_file() {
@@ -79,8 +77,7 @@ nfs_setup_load_env_file() {
       return 1
     fi
     # Treat .env values as data: do not expand variables or execute shell syntax.
-    printf -v "$key" '%s' "$value"
-    export "$key"
+    export "$key=$value"
   done < "$NFS_ENV_FILE"
 }
 
@@ -92,7 +89,7 @@ nfs_setup_detect_repo() {
   fi
   answer="$(nfs_setup_prompt "$label checkout path" "$fallback")" || return 1
   case "$answer" in
-    "~/"*) answer="$(printf '%s' "$answer" | sed "s#^~/#$HOME/#")" ;;
+    \~/*) answer="$HOME/${answer:2}" ;;
   esac
   if [ ! -e "$answer" ]; then
     case "$key" in
