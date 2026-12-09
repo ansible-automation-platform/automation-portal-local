@@ -1,6 +1,6 @@
 # Developing Portal plugins and SDK with NFS
 
-This developer procedure runs the Portal plugins and SDK from your selected development checkout on RHDH 2.1. RHDH discovers the Portal host, portal-scaffolder pages, and APME declarations through native frontend features. APME runs in its own Podman pod. The `make nfs-dev` workflow defaults to mock AAP authentication and supports an existing real AAP deployment with `AAP_MOCK=0`.
+This developer procedure runs the Portal plugins and SDK from your selected development checkout on RHDH 2.1. RHDH discovers the Portal host, content authoring features, and APME declarations through native frontend features. APME runs in its own Podman pod. The `make nfs-dev` workflow defaults to mock AAP authentication and supports an existing real AAP deployment with `AAP_MOCK=0`.
 
 ## SDK development scope
 
@@ -222,15 +222,21 @@ permissions, or SDK restrictions. Production installations select dynamic
 artifacts normally. For source-app presets and `app.packages.include`, use the
 plugin repository's root README, not a production configuration guide.
 
-- `PORTAL_PROFILE=full` is the default: 22 Portal packages, including
-  AAP integration, portal-scaffolder, content management and APME.
-- `PORTAL_PROFILE=scaffolder` selects fifteen packages and omits APME and
+- `PORTAL_PROFILE=full` is the default: 22–23 Portal packages, including
+  AAP integration, content authoring, content management and APME.
+- `PORTAL_PROFILE=scaffolder` selects 15–16 packages and omits APME and
   the optional Ansible overview/content-management plugins.
 - `PORTAL_PROFILE=core` selects ten packages and omits both contributors.
   Authentication and core services remain. Content Management pages are absent in this selection.
 - `PORTAL_ONLY=1` remains shorthand for the scaffolder preset when no profile
   is supplied. An explicit `full` conflicts with that flag; use `PORTAL_ONLY=0`
   when selecting full explicitly.
+
+The full and scaffolder presets include `content-development` for EE authoring
+and Build whenever its source package is present. They also include
+`portal-scaffolder` while its source package provides the legacy routes.
+Checkouts that have retired `portal-scaffolder` use the native Scaffolder and
+a separate installation directory under `rhdh-local/generated/`.
 
 ### Preparing and starting a selection
 
@@ -373,7 +379,7 @@ To install packed exports instead of workspace directories on the same image:
 SKIP_EXPORT=1 NFS_PACKAGE_MODE=packed make nfs-dev
 ```
 
-This packs current exports into `local-plugins/portal-nfs` and uses the separate `rhdh-local/dynamic-plugins-root-nfs-packed` installation directory. It does not delete legacy archives or database volumes. Return to workspace mode with `SKIP_EXPORT=1 make nfs-dev` (omit `NFS_PACKAGE_MODE=packed`).
+This packs current exports into `local-plugins/portal-nfs` and uses a separate packed installation directory. Existing legacy archives and database volumes are preserved. Return to workspace mode with `SKIP_EXPORT=1 make nfs-dev` (omit `NFS_PACKAGE_MODE=packed`).
 
 Use the native script rather than assuming legacy `make dev`, `make reload`, or `make start` select the native overlays.
 
@@ -500,7 +506,7 @@ To switch a group to a direct link, remove `children` and supply exactly one `pa
    PLUGIN_REPO=/path/to/plugin-repository node scripts/check-nfs-parity.mjs
    ```
 
-   Expected: the selected profile's dev/tarball contracts match (22 Portal packages plus stock RBAC for the default full selection).
+   Expected: the selected profile's dev/tarball contracts match. The full profile includes 22–23 Portal packages depending on the checkout.
 
 3. After sign-in, verify the full-profile sidebar order is Ansible, Self-service, Execution Environments, Collections, Git repositories, then Administration and Settings at the bottom. Administration expands to show RBAC; Settings remains separate. Verify the old `/portal` routes show the standard not-found page and the header logo leads to Self-service.
 4. Open the repository catalog and verify Add repository, Quality, Quality settings, and Violations. Open a supported repository to verify Quality, Quality activity, Dependencies, and the overview card.

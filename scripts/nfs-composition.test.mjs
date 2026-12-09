@@ -143,8 +143,15 @@ test("profile selection preserves default and PORTAL_ONLY compatibility", () => 
 });
 
 test("selection excludes artifacts, not merely sidebar links", () => {
-  assert.equal(selectPlugins("full").length, 22);
-  assert.equal(selectPlugins("scaffolder").length, 15);
+  const legacy = fs.existsSync(
+    path.join(repo, "workspaces/content-development/plugins/portal-scaffolder/package.json")
+  );
+  const contentDevelopment = fs.existsSync(
+    path.join(repo, "workspaces/content-development/plugins/content-development/package.json")
+  );
+  const extraAuthoringPlugin = Number(legacy && contentDevelopment);
+  assert.equal(selectPlugins("full").length, 22 + extraAuthoringPlugin);
+  assert.equal(selectPlugins("scaffolder").length, 15 + extraAuthoringPlugin);
   assert.equal(selectPlugins("core").length, 10);
   for (const profile of ["full", "scaffolder", "core"]) {
     const names = selectPlugins(profile).map(([, name]) => name);
@@ -161,7 +168,14 @@ test("selection excludes artifacts, not merely sidebar links", () => {
     assert.equal(names.includes("aap-module-automation"), profile !== "core");
     assert.ok(names.includes("portal-rhdh"));
     assert.ok(names.includes("portal-operations-backend"));
-    assert.equal(names.includes("portal-scaffolder"), profile !== "core");
+    assert.equal(
+      names.includes("portal-scaffolder"),
+      legacy && profile !== "core"
+    );
+    assert.equal(
+      names.includes("content-development"),
+      contentDevelopment && profile !== "core"
+    );
     assert.equal(names.includes("backstage-apme"), profile === "full");
     assert.ok(!names.includes("portal-extension-api"));
     assert.ok(!names.includes("portal-extension-host"));
@@ -268,9 +282,12 @@ test("installation roots isolate profiles and packaging modes without deleting o
     [false, true].map((packed) => profilePaths(profile, packed).installed)
   );
   assert.equal(new Set(roots).size, 6);
-  assert.equal(profilePaths("full").installed, "dynamic-plugins-root-nfs");
   assert.equal(
-    profilePaths("full", true).installed,
+    profilePaths("full", false, {}).installed,
+    "dynamic-plugins-root-nfs"
+  );
+  assert.equal(
+    profilePaths("full", true, {}).installed,
     "dynamic-plugins-root-nfs-packed"
   );
 });
@@ -373,10 +390,17 @@ test("additional workspace plugins extend presets without changing the host inve
 const scenarios = ["full", "scaffolder", "core"].flatMap((profile) =>
   [true, false].map((mockAap) => ({ profile, mockAap }))
 );
-for (const { profile, mockAap } of scenarios) {
+scenarios.push(
+  { profile: "full", mockAap: true, authoringLayout: "retired" },
+  { profile: "full", mockAap: true, authoringLayout: "coexisting" },
+  { profile: "scaffolder", mockAap: true, authoringLayout: "coexisting" }
+);
+for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
+  const retiredScaffolder = authoringLayout === "retired";
+  const hasContentDevelopment = authoringLayout !== "legacy";
   test(`generated ${profile} ${
     mockAap ? "mock" : "real-AAP"
-  } workspace/packed configuration matches the selected exports`, (t) => {
+  } workspace/packed configuration matches the selected exports (${authoringLayout})`, (t) => {
     const temporary = fs.mkdtempSync(
       path.join(os.tmpdir(), "portal-composition-test-")
     );
@@ -385,6 +409,10 @@ for (const { profile, mockAap } of scenarios) {
     fs.mkdirSync(path.join(temporary, "scripts"), { recursive: true });
     fs.mkdirSync(path.join(temporary, "overlay"));
     fs.mkdirSync(path.join(temporary, "rhdh-local"));
+    fs.copyFileSync(
+      path.join(root, "overlay/compose.portal.yaml"),
+      path.join(temporary, "overlay/compose.portal.yaml")
+    );
     const apmeRepo = path.join(temporary, "apme-repo");
     fs.mkdirSync(apmeRepo);
     fs.mkdirSync(fixtureRepo);
@@ -431,7 +459,7 @@ for (const { profile, mockAap } of scenarios) {
         .filter(Boolean)
         .join("\n") + "\n"
     );
-    for (const [workspace, name] of selectPlugins(profile)) {
+    for (const [workspace, name] of selectPlugins(profile, [], null)) {
       const output = path.join(
         fixtureRepo,
         "workspaces",
@@ -451,6 +479,23 @@ for (const { profile, mockAap } of scenarios) {
         path.join(output, "package.json"),
         JSON.stringify({
           name: `@ansible/${name}-dynamic`,
+          version: "0.1.0",
+        })
+      );
+    }
+    if (hasContentDevelopment) {
+      const workspace = path.join(
+        fixtureRepo,
+        "workspaces/content-development/plugins"
+      );
+      const legacy = path.join(workspace, "portal-scaffolder");
+      const replacement = path.join(workspace, "content-development");
+      fs.cpSync(legacy, replacement, { recursive: true });
+      if (retiredScaffolder) fs.unlinkSync(path.join(legacy, "package.json"));
+      fs.writeFileSync(
+        path.join(replacement, "dist-dynamic/package.json"),
+        JSON.stringify({
+          name: "@ansible/plugin-content-development-dynamic",
           version: "0.1.0",
         })
       );
@@ -557,11 +602,38 @@ for (const { profile, mockAap } of scenarios) {
     }
     run("prepare-nfs.mjs");
     run("check-nfs-parity.mjs");
-    const paths = profilePaths(profile);
+    const paths = profilePaths(profile, false, env);
     const load = (relative) =>
       yaml.load(fs.readFileSync(path.join(temporary, relative), "utf8"));
     const config = load(paths.config);
     const dynamicPlugins = load(paths.dev);
+    const assertRegistrationConfig = (app) => {
+      const headerAction = "plugin-header-action:scaffolder/register-existing-component";
+      assert.equal(
+        app.routes?.bindings?.["scaffolder.registerComponent"],
+        retiredScaffolder ? "portal.disabledScaffolderRegistration" : undefined
+      );
+      assert.equal(
+        app.extensions.find((entry) => Object.hasOwn(entry, headerAction))?.[headerAction],
+        retiredScaffolder ? true : undefined
+      );
+    };
+    assertRegistrationConfig(config.app);
+    const authoringPackages = [
+      ["portal-scaffolder", "ansible-portal-scaffolder-dynamic-0.1.0.tgz", profile !== "core" && !retiredScaffolder],
+      ["content-development", "ansible-plugin-content-development-dynamic-0.1.0.tgz", hasContentDevelopment],
+    ];
+    for (const [name, , selected] of authoringPackages) {
+      assert.equal(
+        dynamicPlugins.plugins.some(({ package: pkg }) => pkg === `./local-plugins/portal-nfs/${name}`),
+        selected,
+        `Workspace selection for ${name}`
+      );
+    }
+    assert.equal(config.app.extensions.some(
+      (entry) => entry["page:scaffolder/legacy-self-service"] === true
+    ), retiredScaffolder);
+    assert.equal(paths.installed.startsWith("generated/"), retiredScaffolder);
     assert.equal(
       config.auth.providers.guest !== null &&
         config.auth.providers.guest !== undefined,
@@ -685,6 +757,14 @@ for (const { profile, mockAap } of scenarios) {
     );
     assert.equal(config.catalog.locations.length, profile === "full" ? 1 : 0);
     const compose = load(paths.compose);
+    const nfsBase = load("overlay/compose.portal.nfs-base.yaml");
+    const portalBase = load("overlay/compose.portal.yaml");
+    assert.equal(nfsBase.services.rhdh.extra_hosts, undefined);
+    assert.deepEqual(nfsBase.services.db, portalBase.services.db);
+    assert.deepEqual(
+      nfsBase.services["aap-mock"],
+      portalBase.services["aap-mock"]
+    );
     const expectedRhdhEnvironment = {
       NODE_TLS_REJECT_UNAUTHORIZED: "1",
       AAP_PUBLIC_URL: mockAap
@@ -717,7 +797,14 @@ for (const { profile, mockAap } of scenarios) {
       );
     }
     const mounts = compose.services.rhdh.volumes.join("\n");
-    assert.equal(mounts.includes("/portal-scaffolder/"), profile !== "core");
+    assert.equal(
+      mounts.includes("/portal-scaffolder/"),
+      !retiredScaffolder && profile !== "core"
+    );
+    assert.equal(
+      mounts.includes("/content-development/plugins/content-development/"),
+      hasContentDevelopment
+    );
     assert.equal(mounts.includes("/backstage-apme/"), profile === "full");
     const sharedApmeNetwork = profile === "full" && !mockAap;
     assert.deepEqual(
@@ -763,18 +850,27 @@ for (const { profile, mockAap } of scenarios) {
     env.NFS_PACKAGE_MODE = "packed";
     run("prepare-nfs.mjs");
     run("check-nfs-parity.mjs");
+    assertRegistrationConfig(load(paths.config).app);
+    const packedPlugins = load(paths.packed).plugins;
+    for (const [name, archive, selected] of authoringPackages) {
+      assert.equal(
+        packedPlugins.some(({ package: pkg }) => pkg === `./local-plugins/portal/${archive}`),
+        selected,
+        `Packed selection for ${name}`
+      );
+    }
     const packedMounts = load(paths.compose).services.rhdh.volumes.join("\n");
     assert.ok(!packedMounts.includes("/dist-dynamic:"));
-    assert.ok(packedMounts.includes(profilePaths(profile, true).installed));
+    assert.ok(packedMounts.includes(profilePaths(profile, true, env).installed));
 
     // Metadata refresh follows frontend roles, not the @ansible namespace.
     const installed = path.join(
       temporary,
       "rhdh-local",
-      profilePaths(profile, true).installed
+      profilePaths(profile, true, env).installed
     );
     fs.mkdirSync(
-      path.join(temporary, "rhdh-local", profilePaths(profile).installed),
+      path.join(temporary, "rhdh-local", paths.installed),
       { recursive: true }
     );
     for (const [name, role] of [
@@ -914,6 +1010,15 @@ if (args[0] === 'inspect') {
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line));
+    const composeCalls = readCalls().filter(
+      ([command, ...args]) => command === "compose" && args.includes("up")
+    );
+    assert.ok(composeCalls.length > 0);
+    assert.ok(
+      composeCalls.every((args) =>
+        args.includes("../overlay/compose.portal.nfs-base.yaml")
+      )
+    );
     assert.deepEqual(
       readCalls().filter((args) => args[0] === "rm"),
       [

@@ -82,11 +82,11 @@ nfs_fail() {
 }
 
 nfs_compose_base() {
-  podman compose -f compose.yaml -f compose.portal.yaml "$@"
+  podman compose -f compose.yaml -f ../overlay/compose.portal.nfs-base.yaml "$@"
 }
 
 nfs_compose_profile() {
-  podman compose -f compose.yaml -f compose.portal.yaml -f "../$compose_overlay" "$@"
+  nfs_compose_base -f "../$compose_overlay" "$@"
 }
 
 nfs_show_logs() {

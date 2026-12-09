@@ -2,6 +2,7 @@ import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 /** Native deployment selection. Libraries are built through their consumers. */
@@ -50,6 +51,19 @@ export function requiresApme(plugins) {
   return plugins.some(([workspace]) => workspace === "apme");
 }
 
+function contentAuthoringPlugins(repo) {
+  const legacy = ["content-development", "portal-scaffolder"];
+  if (!repo) return [legacy];
+
+  // A checkout can retain dist-dynamic after the source package is removed.
+  const available = [legacy, ["content-development", "content-development"]]
+    .filter(([workspace, name]) =>
+      existsSync(path.join(repo, "workspaces", workspace, "plugins", name, "package.json"))
+    );
+  // Preserve the missing-export error when the checkout contains neither package.
+  return available.length ? available : [legacy];
+}
+
 export function selectPlugins(
   profile,
   extras = [],
@@ -62,7 +76,7 @@ export function selectPlugins(
     ...basePlugins,
     ...(profile !== "core"
       ? [
-          ["content-development", "portal-scaffolder"],
+          ...contentAuthoringPlugins(repo),
           ["aap", "scaffolder-backend-module-aap"],
           ["aap", "aap-module-automation"],
           ["portal-core", "portal-scaffolder-module"],
@@ -119,10 +133,14 @@ export function selectPlugins(
   }
   if (
     names.includes("backstage-apme") &&
-    !names.includes("portal-scaffolder")
+    !names.includes("portal-scaffolder") &&
+    !(
+      names.includes("content-development") &&
+      names.includes("portal-scaffolder-module")
+    )
   ) {
     throw new Error(
-      "APME's current repository UI needs portal-scaffolder; use the full profile or include its host explicitly"
+      "APME's repository UI needs the Scaffolder integration; use the full profile or include its host explicitly"
     );
   }
   return selected;
@@ -219,13 +237,19 @@ export function profilePaths(profile, packed = false, env = process.env) {
         .slice(0, 12)}`
     : "";
   const suffix = `${profile === "full" ? "" : `.${profile}`}${selection}`;
+  // Keep the retired frontend out of the migrated profile's installer cache.
+  const installBase =
+    profile !== "core" &&
+    !contentAuthoringPlugins(env.PLUGIN_REPO).some(([, name]) => name === "portal-scaffolder")
+      ? "generated/dynamic-plugins-root-nfs"
+      : "dynamic-plugins-root-nfs";
   return {
     config: `overlay/app-config.portal.nfs${suffix}.yaml`,
     source: `local-plugins/portal-nfs/source${suffix}.json`,
     compose: `overlay/compose.portal.nfs${suffix}.yaml`,
     dev: `overlay/dynamic-plugins.portal.nfs${suffix}.dev.yaml`,
     packed: `overlay/dynamic-plugins.portal.nfs${suffix}.yaml`,
-    installed: `dynamic-plugins-root-nfs${packed ? "-packed" : ""}${
+    installed: `${installBase}${packed ? "-packed" : ""}${
       profile === "full" ? "" : `-${profile}`
     }${selection}`,
   };
