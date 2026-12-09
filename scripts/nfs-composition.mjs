@@ -199,6 +199,11 @@ const rbacPlatformEntry = {
 export function platformEntriesFor(env = process.env) {
   return [
     rbacPlatformEntry,
+    {
+      package:
+        "oci://quay.io/rhdh/backstage-plugin-scaffolder-backend-module-github@sha256:065d9aa11f13a0ddb25ecffe4274035c7002a822a956fb43b56f427203a859ad",
+      disabled: false,
+    },
     ...(usesAapMock(env)
       ? [{ package: guestAuthProviderPackage, disabled: false }]
       : []),
