@@ -37,6 +37,13 @@ const apmeNetwork = withApme ? process.env.APME_NETWORK : undefined;
 const dump = (value) => yaml.dump(value, { lineWidth: -1, noRefs: true });
 const save = (relative, value) =>
   fs.writeFileSync(path.join(root, relative), dump(value));
+const portalCompose = yaml.load(
+  fs.readFileSync(path.join(root, "overlay/compose.portal.yaml"), "utf8")
+);
+// Podman supplies host.containers.internal itself. An explicit host-gateway
+// entry can fail when Podman Machine resolves that hostname through DNS.
+delete portalCompose.services.rhdh.extra_hosts;
+save("overlay/compose.portal.nfs-base.yaml", portalCompose);
 const config = yaml.load(
   fs.readFileSync(path.join(root, "overlay/app-config.portal.yaml"), "utf8")
 );
@@ -88,6 +95,21 @@ config.app.extensions = [
   { "gh-menu-item:global-header/logout": mockAap },
   { "app-profile-menu-item:app/aap-logout": !mockAap },
 ];
+if (
+  plugins.some(([, name]) => name === "content-development") &&
+  !plugins.some(([, name]) => name === "portal-scaffolder") &&
+  plugins.some(([, name]) => name === "portal-scaffolder-module")
+) {
+  config.app.routes ??= {};
+  config.app.routes.bindings ??= {};
+  // Move registration from the stock Scaffolder button to the Portal header action.
+  config.app.routes.bindings["scaffolder.registerComponent"] =
+    "portal.disabledScaffolderRegistration";
+  config.app.extensions.push(
+    { "page:scaffolder/legacy-self-service": true },
+    { "plugin-header-action:scaffolder/register-existing-component": true }
+  );
+}
 config.portal = {
   ...config.portal,
   entitlements: config.portal?.entitlements ?? {
