@@ -125,11 +125,19 @@ config.ansible.ee = {
   ...config.ansible.ee,
   catalogProviderId: "content-management.execution-environments",
 };
+// Real AAP needs caller-specific Controller access; mock mode uses Guest.
+config.ansible.rhaap.enforceTemplateAccess = !mockAap;
 config.permission.rbac.pluginsWithPermission = [
-  "catalog",
-  "scaffolder",
-  "permission",
-  "portal-operations",
+  ...new Set([
+    ...(config.permission.rbac.pluginsWithPermission ?? []),
+    "catalog",
+    "scaffolder",
+    "permission",
+    "portal-operations",
+    ...(plugins.some(([, name]) => name === "automation-content-backend")
+      ? ["automation-content"]
+      : []),
+  ]),
 ];
 if (!withApme) {
   config.catalog.locations = (config.catalog.locations ?? []).filter(
@@ -186,6 +194,7 @@ const services = {
     networks: ["default", ...(apmeNetwork ? ["apme"] : [])],
     environment: {
       NODE_TLS_REJECT_UNAUTHORIZED: "1",
+      ENABLE_CORE_PERMISSIONS_OVERRIDE: String(!mockAap),
       AAP_PUBLIC_URL: mockAap
         ? "${AAP_PUBLIC_URL:-http://localhost:8099}"
         : "${AAP_PUBLIC_URL}",

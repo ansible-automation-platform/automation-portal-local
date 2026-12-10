@@ -459,7 +459,11 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
         .filter(Boolean)
         .join("\n") + "\n"
     );
-    for (const [workspace, name] of selectPlugins(profile, [], null)) {
+    const aapAutomationExport = {
+      name: "@ansible/plugin-aap-module-automation-dynamic",
+      version: "0.0.0-test.1",
+    };
+    for (const [workspace, name] of selectPlugins(profile, [], null, { mockAap })) {
       const output = path.join(
         fixtureRepo,
         "workspaces",
@@ -477,10 +481,11 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       );
       fs.writeFileSync(
         path.join(output, "package.json"),
-        JSON.stringify({
-          name: `@ansible/${name}-dynamic`,
-          version: "0.1.0",
-        })
+        JSON.stringify(
+          name === "aap-module-automation"
+            ? aapAutomationExport
+            : { name: `@ansible/${name}-dynamic`, version: "0.1.0" }
+        )
       );
     }
     if (hasContentDevelopment) {
@@ -552,7 +557,14 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
             { target: "/configs/apme-register-git-repository/template.yaml" },
           ],
         },
-        permission: { rbac: {} },
+        permission: {
+          enabled: true,
+          rbac: {
+            pluginsWithPermission: ["custom-permissions", "catalog"],
+            "policies-csv-file": "${RBAC_POLICY_FILE}",
+            admin: { users: [{ name: "user:default/existing-admin" }] },
+          },
+        },
       })
     );
     const env = {
@@ -619,11 +631,16 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       );
     };
     assertRegistrationConfig(config.app);
-    const authoringPackages = [
+    const profilePackages = [
       ["portal-scaffolder", "ansible-portal-scaffolder-dynamic-0.1.0.tgz", profile !== "core" && !retiredScaffolder],
       ["content-development", "ansible-plugin-content-development-dynamic-0.1.0.tgz", hasContentDevelopment],
+      [
+        "aap-module-automation",
+        `ansible-plugin-aap-module-automation-dynamic-${aapAutomationExport.version}.tgz`,
+        profile !== "core" || !mockAap,
+      ],
     ];
-    for (const [name, , selected] of authoringPackages) {
+    for (const [name, , selected] of profilePackages) {
       assert.equal(
         dynamicPlugins.plugins.some(({ package: pkg }) => pkg === `./local-plugins/portal-nfs/${name}`),
         selected,
@@ -687,6 +704,23 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       config.ansible.ee.catalogProviderId,
       "content-management.execution-environments"
     );
+    assert.equal(config.ansible.rhaap.enforceTemplateAccess, !mockAap);
+    assert.equal(config.permission.enabled, true);
+    assert.deepEqual(config.permission.rbac.pluginsWithPermission, [
+      "custom-permissions",
+      "catalog",
+      "scaffolder",
+      "permission",
+      "portal-operations",
+      ...(profile === "full" ? ["automation-content"] : []),
+    ]);
+    assert.equal(
+      config.permission.rbac["policies-csv-file"],
+      "${RBAC_POLICY_FILE}"
+    );
+    assert.deepEqual(config.permission.rbac.admin.users, [
+      { name: "user:default/existing-admin" },
+    ]);
     assert.equal(config.portal.navigation.topOffset, 64);
     assert.equal(
       config.portal.navigation.items.find((item) => item.id === "templates")
@@ -707,6 +741,7 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       assert.deepEqual(config.ansible.rhaap, {
         baseUrl: "${AAP_HOST_URL}",
         token: "${AAP_TOKEN}",
+        enforceTemplateAccess: false,
       });
       for (const environment of ["development", "production"]) {
         assert.deepEqual(providers[environment], {
@@ -727,6 +762,7 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       assert.deepEqual(config.ansible.rhaap, {
         baseUrl: "${AAP_HOST_URL}",
         token: "${AAP_TOKEN}",
+        enforceTemplateAccess: true,
       });
       assert.equal(providers.development.tokenHost, "${AAP_HOST_URL}");
       assert.equal(
@@ -767,6 +803,7 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
     );
     const expectedRhdhEnvironment = {
       NODE_TLS_REJECT_UNAUTHORIZED: "1",
+      ENABLE_CORE_PERMISSIONS_OVERRIDE: String(!mockAap),
       AAP_PUBLIC_URL: mockAap
         ? "${AAP_PUBLIC_URL:-http://localhost:8099}"
         : "${AAP_PUBLIC_URL}",
@@ -852,7 +889,7 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
     run("check-nfs-parity.mjs");
     assertRegistrationConfig(load(paths.config).app);
     const packedPlugins = load(paths.packed).plugins;
-    for (const [name, archive, selected] of authoringPackages) {
+    for (const [name, archive, selected] of profilePackages) {
       assert.equal(
         packedPlugins.some(({ package: pkg }) => pkg === `./local-plugins/portal/${archive}`),
         selected,

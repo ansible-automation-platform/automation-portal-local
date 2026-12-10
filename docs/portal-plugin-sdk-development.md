@@ -215,6 +215,29 @@ with the selected source revision. Both workspace and packed modes use the same
 selected artifacts and configuration. Generated native overlays are ignored by
 Git and regenerated for the selected profile.
 
+### Native permissions with real AAP
+
+With `AAP_MOCK=0`, generated workspace and packed configurations enable
+`ansible.rhaap.enforceTemplateAccess` and pass
+`ENABLE_CORE_PERMISSIONS_OVERRIDE=true` to RHDH. Use compatible AAP backend,
+catalog, authentication and automation exports from the same source revision,
+including the automation module's `./template-access` frontend feature.
+The real-AAP `core` profile includes this package so signed-in users can
+publish their Controller access for templates ingested by the AAP catalog module.
+
+Keep permissions enabled with an active RBAC policy. Existing users need
+`ansible.templates.view` with the `use` action as well as the relevant native
+Catalog/Scaffolder permissions. AAP-generated templates are additionally filtered
+by the signed-in user's Controller access; Git templates retain native
+Catalog/Scaffolder authorization. Existing policies, administrators and discovery
+entries are preserved. When the selected plugins include Automation Content's
+backend, permission discovery also includes `automation-content`.
+
+Mock mode uses Guest identity and leaves Controller template-access enforcement
+and the core-permissions override disabled. Use real AAP sign-in to validate
+per-user Controller visibility. Regenerate configuration for the selected sign-in
+mode; generated overlays are not committed.
+
 ## Selecting development plugins
 
 These presets test optional composition; they are not production configuration,
@@ -226,8 +249,9 @@ plugin repository's root README, not a production configuration guide.
   AAP integration, content authoring, content management and APME.
 - `PORTAL_PROFILE=scaffolder` selects 15–16 packages and omits APME and
   the optional Ansible overview/content-management plugins.
-- `PORTAL_PROFILE=core` selects ten packages and omits both contributors.
-  Authentication and core services remain. Content Management pages are absent in this selection.
+- `PORTAL_PROFILE=core` selects ten packages in mock mode and eleven with real
+  AAP. It includes authentication and core services, plus `aap-module-automation`
+  for real AAP. Content Management pages are absent in this selection.
 - `PORTAL_ONLY=1` remains shorthand for the scaffolder preset when no profile
   is supplied. An explicit `full` conflicts with that flag; use `PORTAL_ONLY=0`
   when selecting full explicitly.
