@@ -459,7 +459,11 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
         .filter(Boolean)
         .join("\n") + "\n"
     );
-    for (const [workspace, name] of selectPlugins(profile, [], null)) {
+    const aapAutomationExport = {
+      name: "@ansible/plugin-aap-module-automation-dynamic",
+      version: "0.0.0-test.1",
+    };
+    for (const [workspace, name] of selectPlugins(profile, [], null, { mockAap })) {
       const output = path.join(
         fixtureRepo,
         "workspaces",
@@ -477,10 +481,11 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       );
       fs.writeFileSync(
         path.join(output, "package.json"),
-        JSON.stringify({
-          name: `@ansible/${name}-dynamic`,
-          version: "0.1.0",
-        })
+        JSON.stringify(
+          name === "aap-module-automation"
+            ? aapAutomationExport
+            : { name: `@ansible/${name}-dynamic`, version: "0.1.0" }
+        )
       );
     }
     if (hasContentDevelopment) {
@@ -626,11 +631,16 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       );
     };
     assertRegistrationConfig(config.app);
-    const authoringPackages = [
+    const profilePackages = [
       ["portal-scaffolder", "ansible-portal-scaffolder-dynamic-0.1.0.tgz", profile !== "core" && !retiredScaffolder],
       ["content-development", "ansible-plugin-content-development-dynamic-0.1.0.tgz", hasContentDevelopment],
+      [
+        "aap-module-automation",
+        `ansible-plugin-aap-module-automation-dynamic-${aapAutomationExport.version}.tgz`,
+        profile !== "core" || !mockAap,
+      ],
     ];
-    for (const [name, , selected] of authoringPackages) {
+    for (const [name, , selected] of profilePackages) {
       assert.equal(
         dynamicPlugins.plugins.some(({ package: pkg }) => pkg === `./local-plugins/portal-nfs/${name}`),
         selected,
@@ -879,7 +889,7 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
     run("check-nfs-parity.mjs");
     assertRegistrationConfig(load(paths.config).app);
     const packedPlugins = load(paths.packed).plugins;
-    for (const [name, archive, selected] of authoringPackages) {
+    for (const [name, archive, selected] of profilePackages) {
       assert.equal(
         packedPlugins.some(({ package: pkg }) => pkg === `./local-plugins/portal/${archive}`),
         selected,

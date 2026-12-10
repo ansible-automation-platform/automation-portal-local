@@ -18,6 +18,7 @@ export const basePlugins = [
   ["portal-core", "portal-operations-backend"],
   ["portal-core", "portal-health-backend"],
 ];
+const aapAutomationPlugin = ["aap", "aap-module-automation"];
 
 /** Match the Makefile's AAP_MOCK flag without reading or copying credentials. */
 export function usesAapMock(env = process.env) {
@@ -67,18 +68,21 @@ function contentAuthoringPlugins(repo) {
 export function selectPlugins(
   profile,
   extras = [],
-  repo = process.env.PLUGIN_REPO
+  repo = process.env.PLUGIN_REPO,
+  { mockAap = true } = {}
 ) {
   if (!["full", "scaffolder", "core"].includes(profile)) {
     throw new Error(`Unknown native deployment profile '${profile}'`);
   }
   const selected = [
     ...basePlugins,
+    // Core still ingests AAP templates. The app module publishes real users' access.
+    ...(profile === "core" && !mockAap ? [aapAutomationPlugin] : []),
     ...(profile !== "core"
       ? [
           ...contentAuthoringPlugins(repo),
           ["aap", "scaffolder-backend-module-aap"],
-          ["aap", "aap-module-automation"],
+          aapAutomationPlugin,
           ["portal-core", "portal-scaffolder-module"],
           [
             "content-development",
@@ -201,7 +205,8 @@ export function deploymentPlugins(env = process.env) {
   return selectPlugins(
     resolveProfile(env),
     additionalPluginNames(env),
-    env.PLUGIN_REPO
+    env.PLUGIN_REPO,
+    { mockAap: usesAapMock(env) }
   );
 }
 
