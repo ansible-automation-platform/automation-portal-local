@@ -552,7 +552,14 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
             { target: "/configs/apme-register-git-repository/template.yaml" },
           ],
         },
-        permission: { rbac: {} },
+        permission: {
+          enabled: true,
+          rbac: {
+            pluginsWithPermission: ["custom-permissions", "catalog"],
+            "policies-csv-file": "${RBAC_POLICY_FILE}",
+            admin: { users: [{ name: "user:default/existing-admin" }] },
+          },
+        },
       })
     );
     const env = {
@@ -687,6 +694,23 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       config.ansible.ee.catalogProviderId,
       "content-management.execution-environments"
     );
+    assert.equal(config.ansible.rhaap.enforceTemplateAccess, !mockAap);
+    assert.equal(config.permission.enabled, true);
+    assert.deepEqual(config.permission.rbac.pluginsWithPermission, [
+      "custom-permissions",
+      "catalog",
+      "scaffolder",
+      "permission",
+      "portal-operations",
+      ...(profile === "full" ? ["automation-content"] : []),
+    ]);
+    assert.equal(
+      config.permission.rbac["policies-csv-file"],
+      "${RBAC_POLICY_FILE}"
+    );
+    assert.deepEqual(config.permission.rbac.admin.users, [
+      { name: "user:default/existing-admin" },
+    ]);
     assert.equal(config.portal.navigation.topOffset, 64);
     assert.equal(
       config.portal.navigation.items.find((item) => item.id === "templates")
@@ -707,6 +731,7 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       assert.deepEqual(config.ansible.rhaap, {
         baseUrl: "${AAP_HOST_URL}",
         token: "${AAP_TOKEN}",
+        enforceTemplateAccess: false,
       });
       for (const environment of ["development", "production"]) {
         assert.deepEqual(providers[environment], {
@@ -727,6 +752,7 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       assert.deepEqual(config.ansible.rhaap, {
         baseUrl: "${AAP_HOST_URL}",
         token: "${AAP_TOKEN}",
+        enforceTemplateAccess: true,
       });
       assert.equal(providers.development.tokenHost, "${AAP_HOST_URL}");
       assert.equal(
@@ -767,6 +793,7 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
     );
     const expectedRhdhEnvironment = {
       NODE_TLS_REJECT_UNAUTHORIZED: "1",
+      ENABLE_CORE_PERMISSIONS_OVERRIDE: String(!mockAap),
       AAP_PUBLIC_URL: mockAap
         ? "${AAP_PUBLIC_URL:-http://localhost:8099}"
         : "${AAP_PUBLIC_URL}",

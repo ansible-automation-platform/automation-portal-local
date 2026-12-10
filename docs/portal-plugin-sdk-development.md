@@ -215,6 +215,27 @@ with the selected source revision. Both workspace and packed modes use the same
 selected artifacts and configuration. Generated native overlays are ignored by
 Git and regenerated for the selected profile.
 
+### Native permissions with real AAP
+
+With `AAP_MOCK=0`, generated workspace and packed configurations enable
+`ansible.rhaap.enforceTemplateAccess` and pass
+`ENABLE_CORE_PERMISSIONS_OVERRIDE=true` to RHDH. Use compatible AAP backend,
+catalog, authentication and automation exports from the same source revision,
+including the automation module's `./template-access` frontend feature.
+
+Keep permissions enabled with an active RBAC policy. Existing users need
+`ansible.templates.view` with the `use` action as well as the relevant native
+Catalog/Scaffolder permissions. AAP-generated templates are additionally filtered
+by the signed-in user's Controller access; Git templates retain native
+Catalog/Scaffolder authorization. Existing policies, administrators and discovery
+entries are preserved. When the selected plugins include Automation Content's
+backend, permission discovery also includes `automation-content`.
+
+Mock mode uses Guest identity and leaves Controller template-access enforcement
+and the core-permissions override disabled. Use real AAP sign-in to validate
+per-user Controller visibility. Regenerate configuration for the selected sign-in
+mode; generated overlays are not committed.
+
 ## Selecting development plugins
 
 These presets test optional composition; they are not production configuration,
