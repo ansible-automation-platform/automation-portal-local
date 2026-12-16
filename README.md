@@ -282,7 +282,8 @@ automation-portal-local/
 │   └── troubleshooting.md            # Common issues and fixes
 ├── .github/workflows/
 │   ├── eap-build.yaml                # EAP distributable build workflow
-│   └── update-submodule.yaml         # Weekly rhdh-local submodule update
+│   └── ci.yaml                       # Lint, parity, secrets and plugin checks
+├── renovate.json                     # Weekly, manually merged rhdh-local updates
 ├── rhdh-local/                       # git submodule (redhat-developer/rhdh-local)
 ├── overlay/                          # Compose + config overlays
 ├── aap-mock/                         # Local AAP mock (profile: mock)
@@ -290,6 +291,42 @@ automation-portal-local/
 ├── scripts/                          # Build, export, load helpers
 ├── .env.example
 └── README.md
+```
+
+## Automated rhdh-local updates
+
+The hosted Renovate GitHub App opens PRs updating the `rhdh-local` submodule
+from upstream `main`. Updates are allowed on Mondays from 06:00 through 08:59 UTC
+(11:30 through 14:29 Asia/Kolkata), whenever the App processes the repository
+within that window. This is an update window, not an exact-time job.
+Renovate maintains at most one open update PR; merging is always manual.
+Only Git submodule updates for `rhdh-local` are enabled. Other dependencies and
+submodules remain outside this automation.
+
+Before merging the Renovate setup, verify that the Renovate GitHub App is
+installed for `ansible-automation-platform` and has access to
+`automation-portal-local`. A new installation requires an organization owner
+because Renovate requests organization-member and repository-administration
+permissions. Repository admins can use
+[Renovate's installation page](https://github.com/apps/renovate/installations/new)
+to request access for **Only select repositories → automation-portal-local**,
+if organization policy allows requests. An organization owner must approve it.
+Organization owners can check existing access under
+[Installed GitHub Apps](https://github.com/organizations/ansible-automation-platform/settings/installations).
+A `renovate.json` file alone does not grant App access. If Renovate opens an
+onboarding PR, complete that onboarding before expecting scheduled updates.
+
+The App authenticates using its installation; no `GITHUB_TOKEN` or PAT repository
+secret is required. It replaces the former scheduled GitHub Actions updater,
+which is removed to prevent duplicate update branches and PRs.
+
+For each update, review upstream changes, run the existing CI checks, and verify
+that the Portal overlays remain compatible before merging. CI does not perform
+a complete local RHDH startup. After merging an update, initialize the recorded
+submodule commit with:
+
+```bash
+git submodule update --init --recursive
 ```
 
 ## Relationship to Other Repos
