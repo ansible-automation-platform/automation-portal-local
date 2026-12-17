@@ -283,7 +283,7 @@ automation-portal-local/
 ├── .github/workflows/
 │   ├── eap-build.yaml                # EAP distributable build workflow
 │   └── ci.yaml                       # Lint, parity, secrets and plugin checks
-├── renovate.json                     # Weekly, manually merged rhdh-local updates
+├── renovate.json                     # Manually merged rhdh-local updates
 ├── rhdh-local/                       # git submodule (redhat-developer/rhdh-local)
 ├── overlay/                          # Compose + config overlays
 ├── aap-mock/                         # Local AAP mock (profile: mock)
@@ -296,10 +296,8 @@ automation-portal-local/
 ## Automated rhdh-local updates
 
 The hosted Renovate GitHub App opens PRs updating the `rhdh-local` submodule
-from upstream `main`. Updates are allowed on Mondays from 06:00 through 08:59 UTC
-(11:30 through 14:29 Asia/Kolkata), whenever the App processes the repository
-within that window. This is an update window, not an exact-time job.
-Renovate maintains at most one open update PR; merging is always manual.
+from upstream `main`. The update schedule and PR limits are defined in
+[`renovate.json`](renovate.json). Updates are reviewed and merged manually.
 Only Git submodule updates for `rhdh-local` are enabled. Other dependencies and
 submodules remain outside this automation.
 
