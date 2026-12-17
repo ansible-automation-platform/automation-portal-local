@@ -19,6 +19,9 @@ OVERLAY   := $(ROOT_DIR)/overlay
 # ── Defaults ─────────────────────────────────────────────────────────
 PLUGIN_REPO   ?= $(HOME)/github/ansible-backstage-plugins
 APME_REPO     ?= $(HOME)/github/apme
+# Portal nfs-dev Intelligent Assistant (compose lightspeed-core; needs 0.7+ for overlay stack YAML).
+LIGHTSPEED_CORE_IMAGE ?= quay.io/lightspeed-core/lightspeed-stack:0.7.3
+ADT_IMAGE         ?= registry.redhat.io/ansible-automation-platform-27/ansible-dev-tools-rhel9:26.11.0
 AAP_MOCK      ?= 1
 PORTAL_ONLY   ?= 0
 APME_BASE_URL ?=
@@ -499,7 +502,9 @@ _env-files:
 	  "COMPOSE_PROFILES=$(COMPOSE_PROFILES)" \
 	  "APME_BASE_URL=$(APME_BASE_URL)" \
 	  "PLUGIN_REPO=$(PLUGIN_REPO)" \
-	  "RHDH_IMAGE=$(RHDH_IMAGE)"; do \
+	  "RHDH_IMAGE=$(RHDH_IMAGE)" \
+	  "LIGHTSPEED_CORE_IMAGE=$(LIGHTSPEED_CORE_IMAGE)" \
+	  "ADT_IMAGE=$(ADT_IMAGE)"; do \
 	  key="$${pair%%=*}"; \
 	  grep -v "^$$key=" "$(RHDH_DIR)/.env" > "$(RHDH_DIR)/.env.tmp" 2>/dev/null || true; \
 	  mv "$(RHDH_DIR)/.env.tmp" "$(RHDH_DIR)/.env"; \

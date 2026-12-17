@@ -511,9 +511,15 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
     );
     fs.mkdirSync(template, { recursive: true });
     fs.writeFileSync(path.join(template, "template.yaml"), "kind: Template\n");
+    const sourceConfig = yaml.load(
+      fs.readFileSync(path.join(root, "overlay/app-config.portal.yaml"), "utf8")
+    );
     fs.writeFileSync(
       path.join(temporary, "overlay/app-config.portal.yaml"),
       yaml.dump({
+        backend: { actions: sourceConfig.backend.actions },
+        mcpActions: sourceConfig.mcpActions,
+        "intelligent-assistant": sourceConfig["intelligent-assistant"],
         app: {},
         portal: {
           navigation: {

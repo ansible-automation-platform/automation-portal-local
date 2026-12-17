@@ -1,0 +1,31 @@
+# Portal nfs-dev sidecars on the RHDH network namespace (network_mode: service:rhdh).
+# Used by make nfs-dev via scripts/start-nfs.sh (with compose.yaml + compose.portal.yaml + nfs overlay).
+#
+# Lightspeed: portal lightspeed-stack YAML + .env.lightspeed.local; image LIGHTSPEED_CORE_IMAGE.
+# ADT (creator :8000): registry.redhat.io ansible-dev-tools; image ADT_IMAGE.
+
+services:
+  portal-adt:
+    image: ${ADT_IMAGE:-registry.redhat.io/ansible-automation-platform-27/ansible-dev-tools-rhel9:26.11.0}
+    container_name: portal-adt
+    network_mode: "service:rhdh"
+    depends_on:
+      rhdh:
+        condition: service_started
+    command: ["adt", "server"]
+    restart: unless-stopped
+  lightspeed-core:
+    env_file:
+      - path: "./default.env"
+        required: true
+      - path: "./.env"
+        required: false
+      - path: "../.env.lightspeed.local"
+        required: false
+    volumes:
+      - ../overlay/lightspeed-stack.portal.local.yaml:/app-root/lightspeed-stack.yaml:Z
+      - ./configs/extra-files/rhdh-profile.py:/app-root/rhdh-profile.py:Z
+      - ./configs/extra-files/config.yaml:/app-root/config.yaml:Z
+      - rag_embeddings:/rag-content/embeddings_model
+      - rag_vector_db:/rag-content/vector_db
+      - ${VERTEX_AI_CREDENTIALS_PATH:-./configs/extra-files/templates/placeholder.json}:/app-root/credentials.json:Z

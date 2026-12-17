@@ -31,6 +31,9 @@ app:
     settings: false
   title: Ansible automation portal (Early Access)
 auth:
+  experimentalDynamicClientRegistration:
+    enabled: true
+    allowedRedirectUriPatterns: ['*']
   # Guest remains available for local mock sign-in; the NFS generator removes
   # it when AAP_MOCK=0 so a real AAP setup cannot use Guest identity.
   environment: development
@@ -65,6 +68,15 @@ auth:
           - resolver: allowNewAAPUserSignIn
   signInPage: rhaap
 backend:
+  actions:
+    pluginSources: [catalog, scaffolder]
+    filter:
+      include:
+        - id: catalog:get-catalog-entity
+        - id: catalog:query-catalog-entities
+        - id: scaffolder:execute-template
+        - id: scaffolder:list-scaffolder-tasks
+        - id: scaffolder:get-scaffolder-task-logs
   database:
     client: pg
     connection:
@@ -278,3 +290,21 @@ techdocs:
     runIn: local
   publisher:
     type: local
+
+mcpActions:
+  servers:
+    portal-catalog:
+      name: Portal catalog metadata
+      description: Read catalog metadata and run authorized software templates.
+      filter:
+        include:
+          - id: catalog:get-catalog-entity
+          - id: catalog:query-catalog-entities
+          - id: scaffolder:execute-template
+          - id: scaffolder:list-scaffolder-tasks
+          - id: scaffolder:get-scaffolder-task-logs
+
+intelligent-assistant:
+  mcpServers:
+    - name: portal-catalog
+      auth: dcr

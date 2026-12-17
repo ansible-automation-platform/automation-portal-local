@@ -222,6 +222,12 @@ const rbacPlatformEntry = {
 export function platformEntriesFor(env = process.env) {
   return [
     rbacPlatformEntry,
+    ...[
+      "oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-plugin-auth:bs_1.54.6__0.1.11",
+      "oci://quay.io/rhdh/red-hat-developer-hub-backstage-plugin-intelligent-assistant@sha256:0380ba0fa64c32c8e1d4f0e647d000560dd3244829a7a6b89fe448e85e243a54",
+      "oci://quay.io/rhdh/red-hat-developer-hub-backstage-plugin-intelligent-assistant-backend@sha256:5b304f26f8f9cebc3dc333d9af7d478597a8860153cd45df5ce54f4f6e726aa7",
+      "oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-plugin-mcp-actions-backend:bs_1.54.9__0.2.1",
+    ].map((pkg) => ({ package: pkg, disabled: false })),
     {
       package:
         "oci://quay.io/rhdh/backstage-plugin-scaffolder-backend-module-github@sha256:065d9aa11f13a0ddb25ecffe4274035c7002a822a956fb43b56f427203a859ad",
