@@ -1,0 +1,31 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [":semanticCommits", ":gitSignOff"],
+  "baseBranchPatterns": ["main"],
+  "enabledManagers": ["git-submodules"],
+  "branchPrefix": "chore/renovate-",
+  "timezone": "Etc/UTC",
+  "schedule": ["* 6-8 * * 1"],
+  "updateNotScheduled": false,
+  "automerge": false,
+  "prCreation": "immediate",
+  "prConcurrentLimit": 1,
+  "rebaseWhen": "behind-base-branch",
+  "git-submodules": {
+    "enabled": true
+  },
+  "packageRules": [
+    {
+      "description": "Leave other submodules under manual management",
+      "matchManagers": ["git-submodules"],
+      "enabled": false
+    },
+    {
+      "description": "Update only the rhdh-local submodule",
+      "matchManagers": ["git-submodules"],
+      "matchDepNames": ["rhdh-local"],
+      "enabled": true,
+      "commitMessageTopic": "submodule rhdh-local"
+    }
+  ]
+}
