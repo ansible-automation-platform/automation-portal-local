@@ -24,11 +24,14 @@ import {
   mockAapServiceEnvironment,
   NFS_NAVIGATION_TOP_OFFSET,
 } from "./nfs-config.mjs";
+import { usesIntelligentAssistant } from "./intelligent-assistant-config.mjs";
+import { intelligentAssistantPlatformPackages } from "./platform-plugins-overlay.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = process.env.PLUGIN_REPO;
 if (!repo) throw new Error("PLUGIN_REPO required for native composition tests");
 const yaml = createRequire(path.join(repo, "package.json"))("js-yaml");
+const iaPlatformPackages = intelligentAssistantPlatformPackages(root, yaml);
 
 test("AAP auth selection matches the existing Makefile flag", () => {
   assert.equal(usesAapMock({}), true);
@@ -41,14 +44,25 @@ test("AAP auth selection matches the existing Makefile flag", () => {
 test("Guest auth package is only selected for mock AAP", () => {
   assert.ok(
     platformEntriesFor({ AAP_MOCK: "1" }).some(
-      (entry) => entry.package === guestAuthProviderPackage
+      (entry) => entry.package === guestAuthProviderPackage()
     )
   );
   assert.ok(
     !platformEntriesFor({ AAP_MOCK: "0" }).some(
-      (entry) => entry.package === guestAuthProviderPackage
+      (entry) => entry.package === guestAuthProviderPackage()
     )
   );
+});
+
+test("Intelligent Assistant platform packages are opt-in", () => {
+  assert.equal(usesIntelligentAssistant({}), false);
+  assert.equal(usesIntelligentAssistant({ PORTAL_INTELLIGENT_ASSISTANT: "1" }), true);
+  const enabled = platformEntriesFor({ PORTAL_INTELLIGENT_ASSISTANT: "1" });
+  const disabled = platformEntriesFor({ PORTAL_INTELLIGENT_ASSISTANT: "0" });
+  for (const pkg of iaPlatformPackages) {
+    assert.ok(enabled.some((entry) => entry.package === pkg));
+    assert.ok(!disabled.some((entry) => entry.package === pkg));
+  }
 });
 
 test("GitHub Scaffolder actions are enabled in both AAP modes", () => {
@@ -57,7 +71,7 @@ test("GitHub Scaffolder actions are enabled in both AAP modes", () => {
       platformEntriesFor({ AAP_MOCK }).some(
         (entry) =>
           entry.package.startsWith(
-            "oci://quay.io/rhdh/backstage-plugin-scaffolder-backend-module-github@sha256:"
+            "oci://quay.io/rhdh/backstage-plugin-scaffolder-backend-module-github@"
           ) && entry.disabled === false
       )
     );
@@ -142,7 +156,14 @@ test("profile selection preserves default and PORTAL_ONLY compatibility", () => 
   );
 });
 
-test("selection excludes artifacts, not merely sidebar links", () => {
+test("selection excludes artifacts, not merely sidebar links", (t) => {
+  const apmePlugin = path.join(
+    repo,
+    "workspaces/apme/plugins/backstage-apme/package.json"
+  );
+  if (!fs.existsSync(apmePlugin)) {
+    t.skip("full PLUGIN_REPO checkout required (missing apme/backstage-apme)");
+  }
   const legacy = fs.existsSync(
     path.join(repo, "workspaces/content-development/plugins/portal-scaffolder/package.json")
   );
@@ -293,13 +314,22 @@ test("installation roots isolate profiles and packaging modes without deleting o
 });
 
 test("additional workspace plugins extend presets without changing the host inventory", (t) => {
+  const workspaceHelper = path.join(
+    repo,
+    "scripts/portal-development-workspaces.cjs"
+  );
+  if (!fs.existsSync(workspaceHelper)) {
+    t.skip(
+      "PLUGIN_REPO must include scripts/portal-development-workspaces.cjs"
+    );
+  }
   const temporary = fs.mkdtempSync(
     path.join(os.tmpdir(), "portal-extra-plugins-test-")
   );
   t.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
   fs.mkdirSync(path.join(temporary, "scripts"));
   fs.copyFileSync(
-    path.join(repo, "scripts/portal-development-workspaces.cjs"),
+    workspaceHelper,
     path.join(temporary, "scripts/portal-development-workspaces.cjs")
   );
   fs.writeFileSync(
@@ -413,6 +443,22 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       path.join(root, "overlay/compose.portal.yaml"),
       path.join(temporary, "overlay/compose.portal.yaml")
     );
+    for (const composeOverlay of [
+      "compose.portal.adt.yaml",
+      "compose.portal.lightspeed.yaml",
+    ]) {
+      fs.copyFileSync(
+        path.join(root, "overlay", composeOverlay),
+        path.join(temporary, "overlay", composeOverlay)
+      );
+    }
+    fs.copyFileSync(
+      path.join(root, "overlay/app-config.portal-intelligent-assistant.example.yaml"),
+      path.join(
+        temporary,
+        "overlay/app-config.portal-intelligent-assistant.example.yaml"
+      )
+    );
     const apmeRepo = path.join(temporary, "apme-repo");
     fs.mkdirSync(apmeRepo);
     fs.mkdirSync(fixtureRepo);
@@ -422,11 +468,17 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       path.join(fixtureRepo, "node_modules"),
       "dir"
     );
+    fs.copyFileSync(
+      path.join(root, "overlay/dynamic-plugins.platform.nfs.yaml"),
+      path.join(temporary, "overlay/dynamic-plugins.platform.nfs.yaml")
+    );
     for (const script of [
       "prepare-nfs.mjs",
       "check-nfs-parity.mjs",
       "nfs-composition.mjs",
       "nfs-config.mjs",
+      "intelligent-assistant-config.mjs",
+      "platform-plugins-overlay.mjs",
       "start-nfs.sh",
       "setup-nfs.sh",
       "refresh-nfs-cache.mjs",
@@ -511,15 +563,21 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
     );
     fs.mkdirSync(template, { recursive: true });
     fs.writeFileSync(path.join(template, "template.yaml"), "kind: Template\n");
-    const sourceConfig = yaml.load(
-      fs.readFileSync(path.join(root, "overlay/app-config.portal.yaml"), "utf8")
+    const iaConfig = yaml.load(
+      fs.readFileSync(
+        path.join(
+          root,
+          "overlay/app-config.portal-intelligent-assistant.example.yaml"
+        ),
+        "utf8"
+      )
     );
     fs.writeFileSync(
       path.join(temporary, "overlay/app-config.portal.yaml"),
       yaml.dump({
-        backend: { actions: sourceConfig.backend.actions },
-        mcpActions: sourceConfig.mcpActions,
-        "intelligent-assistant": sourceConfig["intelligent-assistant"],
+        backend: { actions: iaConfig.backend.actions },
+        mcpActions: iaConfig.mcpActions,
+        "intelligent-assistant": iaConfig["intelligent-assistant"],
         app: {},
         portal: {
           navigation: {
@@ -579,6 +637,7 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
       PLUGIN_REF: "",
       PORTAL_PROFILE: profile,
       PORTAL_ONLY: "0",
+      PORTAL_INTELLIGENT_ASSISTANT: "0",
       PORTAL_EXTRA_PLUGINS: "",
       APME_BASE_URL: "https://gateway.example.test:8443",
       APME_NETWORK: mockAap ? "" : "test-apme-network",
@@ -665,7 +724,7 @@ for (const { profile, mockAap, authoringLayout = "legacy" } of scenarios) {
     );
     assert.equal(
       dynamicPlugins.plugins.some(
-        (plugin) => plugin.package === guestAuthProviderPackage
+        (plugin) => plugin.package === guestAuthProviderPackage()
       ),
       mockAap,
       "Guest auth backend package must only be installed for mock AAP"
@@ -1065,9 +1124,25 @@ if (args[0] === 'inspect') {
     assert.deepEqual(
       readCalls().filter((args) => args[0] === "rm"),
       [
+        ["rm", "--force", "portal-adt"],
         ["rm", "--force", "rhdh"],
         ["rm", "--force", "rhdh-plugins-installer"],
       ]
+    );
+    assert.ok(
+      composeCalls.some((args) =>
+        args.includes("../overlay/compose.portal.adt.yaml")
+      ),
+      "nfs-dev profile compose must include the ADT overlay"
+    );
+    assert.ok(
+      readCalls().some(
+        (args) =>
+          args[0] === "compose" &&
+          args.includes("--no-deps") &&
+          args.at(-1) === "portal-adt"
+      ),
+      "portal-adt must start after RHDH"
     );
     assert.ok(
       readCalls().some(

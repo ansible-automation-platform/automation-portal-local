@@ -21,7 +21,6 @@ PLUGIN_REPO   ?= $(HOME)/github/ansible-backstage-plugins
 APME_REPO     ?= $(HOME)/github/apme
 # Portal nfs-dev Intelligent Assistant (compose lightspeed-core; needs 0.7+ for overlay stack YAML).
 LIGHTSPEED_CORE_IMAGE ?= quay.io/lightspeed-core/lightspeed-stack:0.7.3
-ADT_IMAGE         ?= registry.redhat.io/ansible-automation-platform-27/ansible-dev-tools-rhel9:26.11.0
 AAP_MOCK      ?= 1
 PORTAL_ONLY   ?= 0
 APME_BASE_URL ?=
@@ -55,9 +54,9 @@ WIPE          ?= 0
 # the wizard creates it). Preserve explicit command-line overrides and their
 # presence, including empty values, before Make normalizes Portal-only mode.
 _NFS_OVERRIDE_NAMES := AAP_MOCK PORTAL_ONLY PORTAL_PROFILE PORTAL_EXTRA_PLUGINS \
-                       APME_BASE_URL APME_NETWORK PLUGIN_REPO APME_REPO \
-                       NFS_PACKAGE_MODE NFS_PREPARE_ONLY SKIP_EXPORT EXPORT_PLUGINS \
-                       PLUGIN_REF NFS_RHDH_IMAGE FRESH
+                       PORTAL_INTELLIGENT_ASSISTANT APME_BASE_URL APME_NETWORK \
+                       PLUGIN_REPO APME_REPO NFS_PACKAGE_MODE NFS_PREPARE_ONLY \
+                       SKIP_EXPORT EXPORT_PLUGINS PLUGIN_REF NFS_RHDH_IMAGE FRESH
 $(foreach name,$(_NFS_OVERRIDE_NAMES),$(eval NFS_MAKE_OVERRIDE_SET_$(name) := $(if $(filter command line,$(origin $(name))),1,0))$(eval NFS_MAKE_OVERRIDE_$(name) := $(if $(filter command line,$(origin $(name))),$($(name)),)))
 export $(foreach name,$(_NFS_OVERRIDE_NAMES),NFS_MAKE_OVERRIDE_SET_$(name) NFS_MAKE_OVERRIDE_$(name))
 
@@ -99,7 +98,7 @@ export NFS_EFFECTIVE_APME_BASE_URL NFS_EFFECTIVE_APME_BASE_URL_SET
 export PORTAL_PROFILE NFS_PACKAGE_MODE NFS_PREPARE_ONLY SKIP_EXPORT EXPORT_PLUGINS
 export APME_NETWORK
 export PLUGIN_REF
-export PORTAL_EXTRA_PLUGINS
+export PORTAL_EXTRA_PLUGINS PORTAL_INTELLIGENT_ASSISTANT
 
 # ── Compose file sets ────────────────────────────────────────────────
 COMPOSE_F     := -f compose.yaml -f compose.portal.yaml
@@ -503,8 +502,7 @@ _env-files:
 	  "APME_BASE_URL=$(APME_BASE_URL)" \
 	  "PLUGIN_REPO=$(PLUGIN_REPO)" \
 	  "RHDH_IMAGE=$(RHDH_IMAGE)" \
-	  "LIGHTSPEED_CORE_IMAGE=$(LIGHTSPEED_CORE_IMAGE)" \
-	  "ADT_IMAGE=$(ADT_IMAGE)"; do \
+	  "LIGHTSPEED_CORE_IMAGE=$(LIGHTSPEED_CORE_IMAGE)"; do \
 	  key="$${pair%%=*}"; \
 	  grep -v "^$$key=" "$(RHDH_DIR)/.env" > "$(RHDH_DIR)/.env.tmp" 2>/dev/null || true; \
 	  mv "$(RHDH_DIR)/.env.tmp" "$(RHDH_DIR)/.env"; \

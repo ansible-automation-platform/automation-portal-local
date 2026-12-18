@@ -12,10 +12,22 @@ if [ "$AAP_MOCK" = 1 ]; then COMPOSE_PROFILES=mock; fi
 export COMPOSE_PROFILES
 
 selected_plugins="$(node scripts/nfs-composition.mjs)"
+adt_compose="../overlay/compose.portal.adt.yaml"
 lightspeed_compose="../overlay/compose.portal.lightspeed.yaml"
 compose_overlay="$(node --input-type=module -e 'import {resolveProfile,profilePaths} from "./scripts/nfs-composition.mjs"; console.log(profilePaths(resolveProfile()).compose)')"
 with_apme=0
 if printf '%s\n' "$selected_plugins" | grep -q '^apme/'; then with_apme=1; fi
+with_intelligent_assistant=0
+with_intelligent_assistant="$(node --input-type=module -e 'import {usesIntelligentAssistant} from "./scripts/intelligent-assistant-config.mjs"; console.log(usesIntelligentAssistant() ? "1" : "0")')"
+
+nfs_require_lightspeed_stack_file() {
+  [ "$with_intelligent_assistant" = 1 ] || return 0
+  if [ ! -f "$TASK_ROOT/overlay/lightspeed-stack.portal.yaml" ]; then
+    echo "ERROR: PORTAL_INTELLIGENT_ASSISTANT=1 requires overlay/lightspeed-stack.portal.yaml (cp overlay/lightspeed-stack.portal.example.yaml overlay/lightspeed-stack.portal.yaml)" >&2
+    exit 1
+  fi
+}
+nfs_require_lightspeed_stack_file
 
 NFS_RHDH_IMAGE="${NFS_RHDH_IMAGE:-registry.redhat.io/rhdh/rhdh-hub-rhel10:2.1}"
 RHDH_IMAGE="$NFS_RHDH_IMAGE"
@@ -87,7 +99,11 @@ nfs_compose_base() {
 }
 
 nfs_compose_profile() {
-  nfs_compose_base -f "../$compose_overlay" -f "$lightspeed_compose" "$@"
+  local -a files=(-f "../$compose_overlay" -f "$adt_compose")
+  if [ "$with_intelligent_assistant" = 1 ]; then
+    files+=(-f "$lightspeed_compose")
+  fi
+  nfs_compose_base "${files[@]}" "$@"
 }
 
 nfs_show_logs() {
@@ -234,7 +250,10 @@ nfs_wait_for_rhdh() {
 }
 
 # Refuse to manage fixed-name containers owned by another checkout.
-owned_containers="db rhdh rhdh-plugins-installer lightspeed-core portal-adt"
+owned_containers="db rhdh rhdh-plugins-installer portal-adt"
+if [ "$with_intelligent_assistant" = 1 ]; then
+  owned_containers="$owned_containers lightspeed-core"
+fi
 if [ "$AAP_MOCK" = 1 ]; then owned_containers="$owned_containers aap-mock"; fi
 for container in $owned_containers; do
   if podman container exists "$container"; then
@@ -265,7 +284,11 @@ if ! podman image exists "$RHDH_IMAGE"; then
   rm -f "$pull_log"
 fi
 
-for container in portal-adt lightspeed-core rhdh rhdh-plugins-installer; do
+nfs_recreate_containers="portal-adt rhdh rhdh-plugins-installer"
+if [ "$with_intelligent_assistant" = 1 ]; then
+  nfs_recreate_containers="lightspeed-core $nfs_recreate_containers"
+fi
+for container in $nfs_recreate_containers; do
   if podman container exists "$container"; then podman rm --force "$container"; fi
 done
 
@@ -289,9 +312,11 @@ nfs_wait_for_installer
 node "$TASK_ROOT/scripts/refresh-nfs-cache.mjs"
 nfs_compose_profile up -d --no-deps --no-recreate rhdh
 nfs_wait_for_rhdh
-nfs_compose_profile up -d rag-init
-nfs_compose_profile up -d --no-deps lightspeed-core
 nfs_compose_profile up -d --no-deps portal-adt
+if [ "$with_intelligent_assistant" = 1 ]; then
+  nfs_compose_profile up -d rag-init
+  nfs_compose_profile up -d --no-deps lightspeed-core
+fi
 
 echo
 echo "Portal is ready: http://localhost:7007"

@@ -1,0 +1,8 @@
+{
+  "name": "portal-nfs-composition-test-fixture",
+  "private": true,
+  "description": "Minimal PLUGIN_REPO for CI nfs-composition.test.mjs (js-yaml only).",
+  "dependencies": {
+    "js-yaml": "^4.1.0"
+  }
+}

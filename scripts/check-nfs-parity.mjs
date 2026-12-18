@@ -39,7 +39,7 @@ assert.deepEqual(
   "Installed native plugins must match the selected profile exactly"
 );
 assert.ok(
-  dev.plugins.some((plugin) => plugin.package === guestAuthProviderPackage) ===
+  dev.plugins.some((plugin) => plugin.package === guestAuthProviderPackage()) ===
     usesAapMock(),
   "Guest auth provider must only be installed for mock AAP sign-in"
 );

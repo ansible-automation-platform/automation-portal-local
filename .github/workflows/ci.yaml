@@ -33,14 +33,22 @@ jobs:
 
       - name: Validate compose overlay syntax
         run: |
+          pip install -q pyyaml
           python3 -c "
           import yaml, sys
-          try:
-              yaml.safe_load(open('overlay/compose.portal.yaml'))
-              print('  ✓ overlay/compose.portal.yaml')
-          except yaml.YAMLError as e:
-              print(f'  ✗ {e}')
-              sys.exit(1)
+          errors = 0
+          for path in (
+              'overlay/compose.portal.yaml',
+              'overlay/compose.portal.adt.yaml',
+              'overlay/compose.portal.lightspeed.yaml',
+          ):
+              try:
+                  yaml.safe_load(open(path))
+                  print(f'  ✓ {path}')
+              except yaml.YAMLError as e:
+                  print(f'  ✗ {path}: {e}')
+                  errors += 1
+          sys.exit(errors)
           "
 
       - name: Validate dynamic-plugins YAML syntax
@@ -52,6 +60,7 @@ jobs:
           for path in (
               'overlay/dynamic-plugins.portal.yaml',
               'overlay/dynamic-plugins.portal.dev.yaml',
+              'overlay/dynamic-plugins.platform.nfs.yaml',
           ):
               try:
                   yaml.safe_load(open(path))
@@ -70,13 +79,16 @@ jobs:
       - name: Validate app-config YAML syntax
         run: |
           python3 -c "
-          import yaml, sys
-          try:
-              yaml.safe_load(open('overlay/app-config.portal.yaml'))
-              print('  ✓ overlay/app-config.portal.yaml')
-          except yaml.YAMLError as e:
-              print(f'  ✗ {e}')
-              sys.exit(1)
+          import glob, yaml, sys
+          paths = ['overlay/app-config.portal.yaml']
+          paths.extend(sorted(glob.glob('overlay/*.example.yaml')))
+          for path in paths:
+              try:
+                  yaml.safe_load(open(path))
+                  print(f'  ✓ {path}')
+              except yaml.YAMLError as e:
+                  print(f'  ✗ {path}: {e}')
+                  sys.exit(1)
           "
 
       - name: Shellcheck scripts
@@ -96,7 +108,7 @@ jobs:
         run: |
           FOUND=0
           # Check for real tokens/passwords (not placeholders or env var refs)
-          for f in overlay/*.yaml .env.example README.md; do
+          for f in overlay/*.yaml overlay/*.example.yaml .env.example README.md; do
             if grep -Pn '(ghp_[a-zA-Z0-9]{36}|glpat-[a-zA-Z0-9-]{20}|password:\s*[a-zA-Z0-9]{8,})' "$f" 2>/dev/null; then
               echo "::error file=${f}::Possible hardcoded secret found"
               FOUND=1
@@ -137,3 +149,24 @@ jobs:
             ERRORS=1
           fi
           exit $ERRORS
+
+  nfs-composition:
+    name: NFS composition tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install PLUGIN_REPO test fixture
+        run: npm install --prefix scripts/test-fixtures/plugin-repo
+
+      - name: Run nfs-composition.test.mjs
+        env:
+          PLUGIN_REPO: ${{ github.workspace }}/scripts/test-fixtures/plugin-repo
+          PORTAL_INTELLIGENT_ASSISTANT: "0"
+        run: node --test scripts/nfs-composition.test.mjs
