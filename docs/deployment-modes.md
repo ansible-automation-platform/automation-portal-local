@@ -11,9 +11,12 @@ Run the setup wizard and start the RHDH 2.1 Portal composition with:
 make nfs-dev
 ```
 
-On first run, the wizard creates `.env` if needed, asks for missing source
-checkout paths, can clone a checkout into a missing destination, initializes
-the RHDH submodule, and offers dependency setup. It does not switch existing
+On first run, the wizard creates `.env` if needed, copies
+`overlay/lightspeed-stack.portal.yaml` from the example when missing, asks
+for missing source checkout paths, can clone a checkout into
+a missing destination, initializes the RHDH submodule, and offers dependency setup.
+Intelligent Assistant sidecars start only when `PORTAL_INTELLIGENT_ASSISTANT=1`
+(see [Intelligent Assistant local development](intelligent-assistant-local.md)). It does not switch existing
 checkouts to another branch. The command exports the selected plugins, generates
 RHDH 2.1 configuration, checks parity, starts the selected services, and waits
 for RHDH health.

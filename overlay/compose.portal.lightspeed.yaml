@@ -1,0 +1,17 @@
+# Portal nfs-dev: Lightspeed Core sidecar (Intelligent Assistant / PORTAL_INTELLIGENT_ASSISTANT=1).
+# Merged only when IA is enabled. Stack: overlay/lightspeed-stack.portal.yaml; env via rhdh-local .env.
+
+services:
+  lightspeed-core:
+    env_file:
+      - path: "./default.env"
+        required: true
+      - path: "./.env"
+        required: false
+    volumes:
+      - ../overlay/lightspeed-stack.portal.yaml:/app-root/lightspeed-stack.yaml:Z
+      - ./configs/extra-files/rhdh-profile.py:/app-root/rhdh-profile.py:Z
+      - ./configs/extra-files/config.yaml:/app-root/config.yaml:Z
+      - rag_embeddings:/rag-content/embeddings_model
+      - rag_vector_db:/rag-content/vector_db
+      - ${VERTEX_AI_CREDENTIALS_PATH:-./configs/extra-files/templates/placeholder.json}:/app-root/credentials.json:Z

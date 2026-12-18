@@ -1,0 +1,25 @@
+# Platform OCI plugins for make nfs-dev (merged after Portal workspace exports).
+# Edit package tags here, then: SKIP_EXPORT=1 make nfs-dev
+#
+# intelligentAssistantPlugins install only when PORTAL_INTELLIGENT_ASSISTANT=1.
+# mockAapPlugins install only when AAP_MOCK=1 (default).
+
+plugins:
+  - package: oci://quay.io/rhdh/backstage-community-plugin-rbac@sha256:550067cea6abbb221deb3e1d14d8ef20fdc220c4607f7e038949ed89b20924ae
+    disabled: false
+  - package: oci://quay.io/rhdh/backstage-plugin-scaffolder-backend-module-github@sha256:065d9aa11f13a0ddb25ecffe4274035c7002a822a956fb43b56f427203a859ad
+    disabled: false
+
+mockAapPlugins:
+  - package: oci://quay.io/rhdh/backstage-plugin-auth-backend-module-guest-provider@sha256:e83465115289476038b1c06866ded4e69aba8debb68b5197472dd6eff447a00b
+    disabled: false
+
+intelligentAssistantPlugins:
+  - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-plugin-auth:bs_1.54.6__0.1.11
+    disabled: false
+  - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/red-hat-developer-hub-backstage-plugin-intelligent-assistant:bs_1.54.9__5.3.11
+    disabled: false
+  - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/red-hat-developer-hub-backstage-plugin-intelligent-assistant-backend:bs_1.54.9__5.3.11
+    disabled: false
+  - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-plugin-mcp-actions-backend:bs_1.54.9__0.2.1
+    disabled: false

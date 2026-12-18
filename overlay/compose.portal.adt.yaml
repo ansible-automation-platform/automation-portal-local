@@ -1,0 +1,14 @@
+# Portal nfs-dev: Ansible Dev Tools (creator service on :8000, same network as RHDH).
+# Used by make nfs-dev via scripts/start-nfs.sh (not part of Intelligent Assistant / Lightspeed).
+# Optional override: ADT_IMAGE in repo-root .env (read by compose from rhdh-local cwd).
+
+services:
+  portal-adt:
+    image: ${ADT_IMAGE:-registry.redhat.io/ansible-automation-platform-27/ansible-dev-tools-rhel9:26.11.0}
+    container_name: portal-adt
+    network_mode: "service:rhdh"
+    depends_on:
+      rhdh:
+        condition: service_started
+    command: ["adt", "server"]
+    restart: unless-stopped

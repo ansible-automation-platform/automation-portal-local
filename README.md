@@ -13,6 +13,7 @@ This repository wraps [rhdh-local](https://github.com/redhat-developer/rhdh-loca
 - [Developer Quick Start](#developer-quick-start)
 - [Portal plugin and SDK development](docs/portal-plugin-sdk-development.md) — development checkout on RHDH 2.1, optional `PORTAL_PROFILE` presets, and additional workspace plugins through `PORTAL_EXTRA_PLUGINS` (development/testing only)
 - [Deployment Modes](docs/deployment-modes.md) — Compose modes and RHDH 2.1 profiles
+- [Intelligent Assistant local development](docs/intelligent-assistant-local.md) — optional `make nfs-dev` add-on (`PORTAL_INTELLIGENT_ASSISTANT=1`)
 - [Customer Guide](docs/customer-guide.md) — multi-org config, plugin updates, EC2 setup
 - [Troubleshooting](docs/troubleshooting.md) — OAuth, containers, plugins, networking
 - [Prerequisites](#prerequisites)
@@ -72,6 +73,10 @@ profile-menu items and removes the global Create button. Mock mode keeps stock
 Portal Sign out. With `AAP_MOCK=0`, the generator preserves your real AAP settings
 and enables AAP-owned OIDC Sign out. See [Portal plugin and SDK development](docs/portal-plugin-sdk-development.md)
 for profiles, real-AAP setup, and RHDH 2.1 header behavior.
+
+Optional Intelligent Assistant (Lightspeed + portal-catalog MCP): set `PORTAL_INTELLIGENT_ASSISTANT=1` in `.env` and put API keys in the same file (merged into `rhdh-local/.env` for `lightspeed-core`) — [Intelligent Assistant local development](docs/intelligent-assistant-local.md).
+
+Platform and IA plugin OCI image tags are pinned in committed `overlay/dynamic-plugins.platform.nfs.yaml`; after editing tags run `SKIP_EXPORT=1 make nfs-dev` (see the IA doc).
 
 The existing Compose workflows remain available. `make dev` is the fast plugin
 source loop with bind-mounted `dist-dynamic`; `make start` builds plugin tarballs
@@ -179,6 +184,7 @@ No local Node.js required. See [EAP Distribution](#eap-distribution).
 | `AAP_MOCK`                     | No                    | `1` (on)                               | `0` disables mock AAP server                                   |
 | `PORTAL_ONLY`                  | No                    | `0`                                    | Compose: disables APME plugins; RHDH 2.1: selects the scaffolder profile |
 | `PORTAL_PROFILE`               | No                    | `full`                                 | RHDH 2.1 profile: `full`, `scaffolder`, or `core`              |
+| `PORTAL_INTELLIGENT_ASSISTANT` | No                    | `0`                                    | `1` enables Intelligent Assistant on `make nfs-dev` only      |
 | `PLUGIN_REPO`                  | Yes for plugin work   | `$HOME/github/ansible-backstage-plugins` | Plugin checkout; the RHDH 2.1 setup wizard can help select or clone it |
 | `APME_REPO`                    | When local APME is used | `$HOME/github/apme`                    | APME checkout used to run the local Gateway |
 | `APME_BASE_URL`                | No                    | `http://host.containers.internal:8080` | Gateway URL from RHDH (when `PORTAL_ONLY!=1`)                  |

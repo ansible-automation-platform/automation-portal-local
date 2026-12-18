@@ -1,9 +1,26 @@
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import {
+  loadPlatformPluginEntries,
+  guestAuthProviderPackage as guestAuthProviderPackageFromOverlay,
+} from "./platform-plugins-overlay.mjs";
+
+const taskRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  ".."
+);
+
+function yamlParser() {
+  const repo = process.env.PLUGIN_REPO;
+  if (!repo) {
+    throw new Error("PLUGIN_REPO is required to load platform plugin overlay");
+  }
+  return createRequire(path.join(repo, "package.json"))("js-yaml");
+}
 
 /** Native deployment selection. Libraries are built through their consumers. */
 export const basePlugins = [
@@ -210,27 +227,12 @@ export function deploymentPlugins(env = process.env) {
   );
 }
 
-export const guestAuthProviderPackage =
-  "oci://quay.io/rhdh/backstage-plugin-auth-backend-module-guest-provider@sha256:e83465115289476038b1c06866ded4e69aba8debb68b5197472dd6eff447a00b";
-
-const rbacPlatformEntry = {
-  package:
-    "oci://quay.io/rhdh/backstage-community-plugin-rbac@sha256:550067cea6abbb221deb3e1d14d8ef20fdc220c4607f7e038949ed89b20924ae",
-  disabled: false,
-};
+export function guestAuthProviderPackage() {
+  return guestAuthProviderPackageFromOverlay(taskRoot, yamlParser());
+}
 
 export function platformEntriesFor(env = process.env) {
-  return [
-    rbacPlatformEntry,
-    {
-      package:
-        "oci://quay.io/rhdh/backstage-plugin-scaffolder-backend-module-github@sha256:065d9aa11f13a0ddb25ecffe4274035c7002a822a956fb43b56f427203a859ad",
-      disabled: false,
-    },
-    ...(usesAapMock(env)
-      ? [{ package: guestAuthProviderPackage, disabled: false }]
-      : []),
-  ];
+  return loadPlatformPluginEntries(taskRoot, yamlParser(), env);
 }
 
 export function profilePaths(profile, packed = false, env = process.env) {

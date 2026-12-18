@@ -129,6 +129,15 @@ if [ ! -f "$NFS_ENV_FILE" ]; then
   chmod 600 "$NFS_ENV_FILE"
 fi
 
+nfs_setup_ensure_lightspeed_stack_file() {
+  local stack_example="$NFS_SETUP_ROOT/overlay/lightspeed-stack.portal.example.yaml"
+  local stack_local="$NFS_SETUP_ROOT/overlay/lightspeed-stack.portal.yaml"
+  if [ ! -f "$stack_local" ] && [ -f "$stack_example" ]; then
+    cp "$stack_example" "$stack_local"
+  fi
+}
+nfs_setup_ensure_lightspeed_stack_file
+
 # Make has already parsed .env before reaching this script. Read it as data
 # after setup so first-run values are available without treating .env as Bash.
 nfs_setup_load_env_file
@@ -136,9 +145,9 @@ nfs_setup_load_env_file
 # Preserve command-line values after reading .env. This matters on a first
 # run because Make parsed before the wizard created the file.
 for NFS_SETUP_OVERRIDE_KEY in AAP_MOCK PORTAL_ONLY PORTAL_PROFILE \
-  PORTAL_EXTRA_PLUGINS APME_BASE_URL APME_NETWORK PLUGIN_REPO APME_REPO \
-  NFS_PACKAGE_MODE NFS_PREPARE_ONLY SKIP_EXPORT EXPORT_PLUGINS PLUGIN_REF \
-  NFS_RHDH_IMAGE FRESH; do
+  PORTAL_EXTRA_PLUGINS PORTAL_INTELLIGENT_ASSISTANT APME_BASE_URL APME_NETWORK \
+  PLUGIN_REPO APME_REPO NFS_PACKAGE_MODE NFS_PREPARE_ONLY SKIP_EXPORT \
+  EXPORT_PLUGINS PLUGIN_REF NFS_RHDH_IMAGE FRESH; do
   nfs_setup_apply_make_override "$NFS_SETUP_OVERRIDE_KEY"
 done
 

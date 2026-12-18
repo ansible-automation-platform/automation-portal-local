@@ -1,0 +1,36 @@
+# Merged into NFS app-config when PORTAL_INTELLIGENT_ASSISTANT=1 (prepare-nfs.mjs).
+# Optional local overrides: copy to app-config.portal-intelligent-assistant.yaml (drop .example; gitignored).
+
+auth:
+  experimentalDynamicClientRegistration:
+    enabled: true
+    allowedRedirectUriPatterns: ['*']
+
+backend:
+  actions:
+    pluginSources: [catalog, scaffolder]
+    filter:
+      include:
+        - id: catalog:get-catalog-entity
+        - id: catalog:query-catalog-entities
+        - id: scaffolder:execute-template
+        - id: scaffolder:list-scaffolder-tasks
+        - id: scaffolder:get-scaffolder-task-logs
+
+mcpActions:
+  servers:
+    portal-catalog:
+      name: Portal catalog metadata
+      description: Read catalog metadata and run authorized software templates.
+      filter:
+        include:
+          - id: catalog:get-catalog-entity
+          - id: catalog:query-catalog-entities
+          - id: scaffolder:execute-template
+          - id: scaffolder:list-scaffolder-tasks
+          - id: scaffolder:get-scaffolder-task-logs
+
+intelligent-assistant:
+  mcpServers:
+    - name: portal-catalog
+      auth: dcr

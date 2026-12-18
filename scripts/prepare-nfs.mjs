@@ -16,6 +16,7 @@ import {
   configureNfsNavigation,
   mockAapServiceEnvironment,
 } from "./nfs-config.mjs";
+import { mergeIntelligentAssistantAppConfig } from "./intelligent-assistant-config.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repo = process.env.PLUGIN_REPO;
@@ -44,9 +45,10 @@ const portalCompose = yaml.load(
 // entry can fail when Podman Machine resolves that hostname through DNS.
 delete portalCompose.services.rhdh.extra_hosts;
 save("overlay/compose.portal.nfs-base.yaml", portalCompose);
-const config = yaml.load(
+let config = yaml.load(
   fs.readFileSync(path.join(root, "overlay/app-config.portal.yaml"), "utf8")
 );
+config = mergeIntelligentAssistantAppConfig(config, root, yaml);
 // RHDH 2.1 discovers frontend features, not legacy routes/mountPoints/API factories.
 delete config.dynamicPlugins;
 delete config.auth.signInPage;
